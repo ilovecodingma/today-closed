@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.secrets
+*.secret
+data/
+scratch/
+__pycache__/
+*.pyc
+.env

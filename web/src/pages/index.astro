@@ -1,0 +1,39 @@
+---
+import Base from '../layouts/Base.astro';
+import FacList from '../components/FacList.astro';
+import { all, one } from '../lib/db';
+import { SITE, SITE_NAME, CATS, SIDO_LIST, fmtKst, sidoShort } from '../lib/util';
+const db = Astro.locals.runtime.env.DB;
+const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 40);
+let found: any[] = [];
+if (q) found = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.name LIKE ? OR f.sigungu LIKE ? OR f.address LIKE ? ORDER BY f.cat, f.name LIMIT 40`, `%${q}%`, `%${q}%`, `%${q}%`);
+const counts = await all(db, 'SELECT cat, COUNT(*) n FROM facilities GROUP BY cat');
+const wasteN = await one(db, 'SELECT COUNT(DISTINCT sido_en||sigungu) n FROM waste');
+const cnt: any = Object.fromEntries(counts.map((c: any) => [c.cat, c.n]));
+const partial = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f JOIN status s ON s.facility_id=f.id WHERE f.cat='park' AND s.state!='정상' ORDER BY f.name`);
+const changes = await all(db, `SELECT c.*, f.name, f.cat, f.sido_en, f.id fid FROM changes c JOIN facilities f ON f.id=c.facility_id WHERE c.kind!='최초수집' ORDER BY c.ts DESC LIMIT 10`);
+const last = await one(db, `SELECT MAX(ts) t FROM runs WHERE ok=1`);
+import { facPath } from '../lib/util';
+const ld = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE, inLanguage: 'ko', potentialAction: { '@type': 'SearchAction', target: SITE + '/?q={q}', 'query-input': 'required name=q' } }];
+---
+<Base title="공공도서관·수영장·체육시설 휴관일과 국립공원 탐방로 통제 확인" desc="전국 공공도서관·공공수영장·공공체육시설의 정기 휴관일과 운영시간, 지역별 쓰레기 배출 요일, 국립공원 탐방로 통제 현황을 공식 자료 출처와 확인 시각과 함께 보여 드립니다." path="/" jsonld={ld}>
+<h1>오늘 문 여나요? 공공시설 휴관·변경 확인</h1>
+<p class="muted">공식 기관이 공개한 자료만 모아 보여 줍니다. 원문 링크와 마지막 확인 시각을 항상 함께 표시합니다. 마지막 자동 수집: {fmtKst(last?.t)}</p>
+<form class="search" method="get" action="/"><input name="q" value={q} placeholder="시설명 또는 지역 (예: 강남 도서관, 수영장)" aria-label="검색" /><button>검색</button></form>
+{q && <section><h2>‘{q}’ 검색 결과 {found.length}건</h2>{found.length ? <FacList rows={found} showCat={true} /> : <p>검색 결과가 없습니다. 지역명이나 시설명 일부만 입력해 보세요.</p>}</section>}
+<h2>무엇을 확인할까요?</h2>
+<div class="grid">
+  <a href="/library"><b>공공도서관</b><small>{cnt.library || 0}곳</small></a>
+  <a href="/pool"><b>공공수영장</b><small>{cnt.pool || 0}곳</small></a>
+  <a href="/sports"><b>공공체육시설</b><small>{cnt.sports || 0}곳</small></a>
+  <a href="/waste"><b>쓰레기 배출 일정</b><small>{wasteN?.n || 0}개 시군구</small></a>
+  <a href="/park"><b>국립공원 탐방로</b><small>{cnt.park || 0}곳</small></a>
+</div>
+{partial.length > 0 && <section><h2>지금 일부 통제 중인 국립공원</h2><FacList rows={partial} /></section>}
+<h2>지역으로 찾기</h2>
+<div class="grid">{SIDO_LIST.map((s) => <a href={`/area/${s.en}`}><b>{s.short}</b></a>)}</div>
+{changes.length > 0 && <section><h2>최근 확인된 변경</h2><ul class="list">{changes.map((c: any) => <li><a href={facPath({ cat: c.cat, sido_en: c.sido_en, id: c.fid, name: c.name })}>{c.name}</a> <span class="pill">{c.kind}</span><br /><small>{c.summary} · {fmtKst(c.ts)}</small></li>)}</ul></section>}
+<div class="ad-slot" id="ad-home" aria-hidden="true"></div>
+<h2>이 사이트는 이렇게 만듭니다</h2>
+<p>공공데이터포털 표준데이터(도서관·공공시설 개방·생활쓰레기 배출)와 국립공원공단 탐방로 통제 페이지를 6시간마다 자동 확인해 갱신합니다. 확인되지 않은 정보를 ‘정상 운영’으로 표시하지 않고 ‘확인 필요’로 표시합니다. 자세한 내용은 <a href="/about">소개</a>를 참고하세요.</p>
+</Base>

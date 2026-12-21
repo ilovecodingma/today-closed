@@ -1,0 +1,61 @@
+---
+import { SITE, SITE_NAME, SIDO_LIST, CATS } from '../lib/util';
+import { GSC_META, NAVER_META } from '../lib/config';
+interface Props { title: string; desc?: string; path?: string; noindex?: boolean; jsonld?: any[]; crumbs?: [string, string][] }
+const { title, desc = '', path, noindex = false, jsonld = [], crumbs = [] } = Astro.props;
+const canonical = SITE + (path ?? Astro.url.pathname);
+const full = title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
+const ld = [...jsonld];
+if (crumbs.length) ld.push({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE + u })) });
+---
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{full}</title>
+{desc && <meta name="description" content={desc} />}
+<link rel="canonical" href={canonical} />
+{noindex ? <meta name="robots" content="noindex,follow" /> : <meta name="robots" content="index,follow,max-snippet:-1" />}
+{GSC_META && <meta name="google-site-verification" content={GSC_META} />}
+{NAVER_META && <meta name="naver-site-verification" content={NAVER_META} />}
+<meta property="og:type" content="website" /><meta property="og:site_name" content={SITE_NAME} />
+<meta property="og:title" content={full} />{desc && <meta property="og:description" content={desc} />}
+<meta property="og:url" content={canonical} /><meta property="og:locale" content="ko_KR" />
+<meta name="theme-color" content="#0b5fff" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style is:global>
+:root{--b:#0b5fff;--bg:#f6f8fb;--c:#fff;--t:#1a2233;--m:#5b6678;--l:#e3e8ef;--ok:#0a7d3b;--okb:#e6f6ec;--warn:#8a5a00;--warnb:#fff4d6;--bad:#b3261e;--badb:#fde8e6;--unk:#4a5568;--unkb:#eceff4}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:var(--t);background:var(--bg)}
+a{color:var(--b);text-decoration:none}a:hover{text-decoration:underline}
+header.top{background:var(--c);border-bottom:1px solid var(--l)}header.top .in,main,footer .in{max-width:960px;margin:0 auto;padding:0 16px}
+header.top .in{display:flex;align-items:center;gap:16px;height:56px;flex-wrap:wrap}.brand{font-weight:800;font-size:19px;color:var(--t)}.brand b{color:var(--b)}
+nav.n a{margin-right:14px;font-size:14px;color:var(--m)}main{padding:20px 16px 48px}
+h1{font-size:25px;line-height:1.35;margin:.2em 0 .5em}h2{font-size:19px;margin:1.6em 0 .6em}h3{font-size:16px;margin:1em 0 .3em}
+.card{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:16px;margin:12px 0}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-weight:700;font-size:14px}
+.ok{background:var(--okb);color:var(--ok)}.warn{background:var(--warnb);color:var(--warn)}.bad{background:var(--badb);color:var(--bad)}.unk{background:var(--unkb);color:var(--unk)}
+.stat{border-radius:12px;padding:16px;margin:12px 0}.stat .big{font-size:22px;font-weight:800}.stat .sub{font-size:14px;margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.grid a{display:block;background:var(--c);border:1px solid var(--l);border-radius:10px;padding:12px;color:var(--t)}
+.grid a small{display:block;color:var(--m)}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:8px 10px;border-bottom:1px solid var(--l);text-align:left;vertical-align:top}th{color:var(--m);font-weight:600;width:34%}
+.table-wrap{overflow-x:auto}.list{list-style:none;margin:0;padding:0}.list li{padding:9px 0;border-bottom:1px solid var(--l)}.list small{color:var(--m)}
+.muted{color:var(--m);font-size:14px}.src{font-size:14px}
+input,select,textarea,button{font:inherit;padding:10px 12px;border:1px solid #c9d1de;border-radius:8px;max-width:100%}button,.btn{background:var(--b);color:#fff;border:0;cursor:pointer;font-weight:700}
+form.f label{display:block;margin:8px 0 2px;font-size:14px;color:var(--m)}form.f input,form.f textarea{width:100%}
+.search{display:flex;gap:8px}.search input{flex:1}.crumb{font-size:13px;color:var(--m)}
+footer{border-top:1px solid var(--l);background:var(--c);padding:20px 0;color:var(--m);font-size:14px}footer a{margin-right:12px}
+.ad-slot{min-height:0}.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--unkb);color:var(--unk);margin-left:6px}
+@media(max-width:560px){h1{font-size:22px}th{width:40%}}
+</style>
+{ld.map((j) => <script type="application/ld+json" set:html={JSON.stringify(j)} />)}
+</head>
+<body>
+<header class="top"><div class="in"><a class="brand" href="/">오늘<b>휴관</b></a>
+<nav class="n"><a href="/library">도서관</a><a href="/pool">수영장</a><a href="/sports">체육시설</a><a href="/park">국립공원</a><a href="/waste">쓰레기 배출</a></nav></div></header>
+<main><slot /></main>
+<footer><div class="in">
+<p><b>{SITE_NAME}</b> · 공공기관이 공개한 휴관·운영·배출·통제 정보를 모아 보여 주는 비공식 안내 서비스입니다. 최종 확인은 반드시 공식 원문에서 하세요.</p>
+<p><a href="/about">소개</a><a href="/contact">문의</a><a href="/business">기업·광고 문의</a><a href="/privacy">개인정보처리방침</a><a href="/terms">이용약관</a><a href="/sitemap.xml">사이트맵</a></p>
+</div></footer>
+</body></html>

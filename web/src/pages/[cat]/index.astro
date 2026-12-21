@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+import { all } from '../../lib/db';
+import { CATS, SIDO_LIST, SITE } from '../../lib/util';
+const { cat } = Astro.params;
+if (!cat || !['library', 'pool', 'sports'].includes(cat)) return new Response('Not found', { status: 404 });
+const db = Astro.locals.runtime.env.DB;
+const c = CATS[cat];
+const rows = await all(db, 'SELECT sido_en, COUNT(*) n FROM facilities WHERE cat=? GROUP BY sido_en', cat);
+const m: any = Object.fromEntries(rows.map((r: any) => [r.sido_en, r.n]));
+const total = rows.reduce((a: number, r: any) => a + r.n, 0);
+---
+<Base title={`전국 ${c.label} 휴관일·운영시간`} desc={`전국 ${total}곳의 ${c.label} 정기 휴관일과 운영시간을 공공데이터 기준으로 지역별로 확인하세요. 원문 링크와 확인 시각 포함.`} crumbs={[['홈', '/'], [c.label, `/${cat}`]]}>
+<p class="crumb"><a href="/">홈</a> › {c.label}</p>
+<h1>전국 {c.label} 휴관일·운영시간 ({total}곳)</h1>
+<p>시도를 선택하면 시군구별 {c.noun} 목록과 정기 휴관일, 운영시간을 볼 수 있습니다.</p>
+<div class="grid">{SIDO_LIST.filter((s) => m[s.en]).map((s) => <a href={`/${cat}/${s.en}`}><b>{s.short}</b><small>{m[s.en]}곳</small></a>)}</div>
+</Base>

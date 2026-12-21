@@ -1,0 +1,19 @@
+name: weekly analysis
+on:
+  schedule: [{ cron: '0 19 * * 0' }]   # 월요일 04:00 KST
+  workflow_dispatch:
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: https://today-closed.sung2011103.workers.dev
+      INGEST_KEY: ${{ secrets.INGEST_KEY }}
+      GSC_SA_JSON: ${{ secrets.GSC_SA_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install google-auth requests
+      - working-directory: collect
+        run: python -X utf8 weekly.py

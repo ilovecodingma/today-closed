@@ -1,0 +1,18 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { all } from '../../../lib/db';
+import { CATS, sidoShort } from '../../../lib/util';
+const { sido } = Astro.params;
+const db = Astro.locals.runtime.env.DB;
+const sg = await all(db, `SELECT sigungu, COUNT(*) n FROM facilities WHERE sido_en=? AND sigungu!='' GROUP BY sigungu ORDER BY sigungu`, sido);
+const w = await all(db, `SELECT DISTINCT sigungu FROM waste WHERE sido_en=?`, sido);
+if (!sg.length && !w.length) return new Response('Not found', { status: 404 });
+const names = [...new Set([...sg.map((x: any) => x.sigungu), ...w.map((x: any) => x.sigungu)])].sort();
+const name = sidoShort(sido!);
+---
+<Base title={`${name} 공공시설 휴관·쓰레기 배출 안내 (시군구별)`} desc={`${name}의 시군구별 공공도서관·수영장·체육시설 휴관일과 쓰레기 배출 일정을 한곳에서 확인하세요.`} crumbs={[['홈', '/'], [name, `/area/${sido}`]]}>
+<p class="crumb"><a href="/">홈</a> › {name}</p>
+<h1>{name} 시군구별 안내</h1>
+<p><a href={`/library/${sido}`}>{name} 도서관</a> · <a href={`/pool/${sido}`}>{name} 수영장</a> · <a href={`/sports/${sido}`}>{name} 체육시설</a> · <a href={`/waste/${sido}`}>{name} 쓰레기 배출</a></p>
+<div class="grid">{names.map((n) => <a href={`/area/${sido}/${encodeURIComponent(n)}`}><b>{n}</b></a>)}</div>
+</Base>

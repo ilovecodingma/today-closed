@@ -1,0 +1,15 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { all } from '../../../lib/db';
+import { sidoShort } from '../../../lib/util';
+const { sido } = Astro.params;
+const db = Astro.locals.runtime.env.DB;
+const rows = await all(db, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido);
+if (!rows.length) return new Response('Not found', { status: 404 });
+const name = sidoShort(sido!);
+---
+<Base title={`${name} 쓰레기 배출 요일·시간 (시군구별)`} desc={`${name} ${rows.length}개 시군구의 생활쓰레기·음식물·재활용 배출 요일과 시간.`} crumbs={[['홈', '/'], ['쓰레기 배출', '/waste'], [name, `/waste/${sido}`]]}>
+<p class="crumb"><a href="/">홈</a> › <a href="/waste">쓰레기 배출</a> › {name}</p>
+<h1>{name} 쓰레기 배출 요일·시간</h1>
+<div class="grid">{rows.map((r: any) => <a href={`/waste/${sido}/${encodeURIComponent(r.sigungu)}`}><b>{r.sigungu}</b><small>관리구역 {r.n}</small></a>)}</div>
+</Base>

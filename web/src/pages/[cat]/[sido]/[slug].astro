@@ -1,0 +1,81 @@
+---
+import Base from '../../../layouts/Base.astro';
+import FacList from '../../../components/FacList.astro';
+import { all, one } from '../../../lib/db';
+import { CATS, SITE, facPath, facilityView, parseRule, nextClosures, dayLabel, fmtKst, kstNow, ymd, esc, sidoShort, holidayKnown } from '../../../lib/util';
+const { cat, sido, slug } = Astro.params;
+if (!cat || !['library', 'pool', 'sports'].includes(cat)) return new Response('Not found', { status: 404 });
+const id = (slug || '').split('-')[0];
+const db = Astro.locals.runtime.env.DB;
+const f: any = await one(db, 'SELECT * FROM facilities WHERE id=? AND cat=?', id, cat);
+if (!f) return new Response('Not found', { status: 404 });
+const canon = facPath(f);
+if (decodeURIComponent(Astro.url.pathname) !== decodeURIComponent(canon)) return Astro.redirect(canon, 301);
+const st: any = await one(db, 'SELECT * FROM status WHERE facility_id=?', f.id);
+const hist = await all(db, 'SELECT * FROM changes WHERE facility_id=? ORDER BY ts DESC LIMIT 15', f.id);
+const near = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.cat=? AND f.id!=? AND f.sido_en=? ORDER BY (CASE WHEN f.sigungu=? THEN 0 ELSE 1 END), ((f.lat-?)*(f.lat-?)+(f.lon-?)*(f.lon-?)*0.64) LIMIT 5`, f.cat, f.id, f.sido_en, f.sigungu, f.lat || 0, f.lat || 0, f.lon || 0, f.lon || 0);
+const today = ymd(kstNow());
+const v = facilityView(f, st, today);
+const rule = parseRule(f.close_rule);
+const next = nextClosures(rule, today, 28);
+const hours = f.hours ? JSON.parse(f.hours) : [];
+const extra = f.extra ? JSON.parse(f.extra) : [];
+const c = CATS[cat];
+const sg = sidoShort(f.sido_en);
+const sent = Astro.url.searchParams.get('sent');
+const desc = `${f.sido} ${f.sigungu} ${f.name}의 정기 휴관일(${f.close_rule || '정보 없음'})과 운영시간, 오늘 운영 상태를 공식 자료 기준으로 확인하세요. 마지막 확인 ${fmtKst(f.last_seen)}.`;
+const ld: any[] = [{
+  '@context': 'https://schema.org', '@type': c.schema, name: f.name, url: SITE + canon,
+  address: { '@type': 'PostalAddress', streetAddress: f.address, addressRegion: f.sido, addressLocality: f.sigungu, addressCountry: 'KR' },
+  ...(f.lat ? { geo: { '@type': 'GeoCoordinates', latitude: f.lat, longitude: f.lon } } : {}),
+  ...(f.phone ? { telephone: f.phone } : {}), ...(f.homepage ? { sameAs: f.homepage } : {}),
+  isAccessibleForFree: undefined,
+}];
+const thin = !f.close_rule && !hours.length;
+---
+<Base title={`${f.name} 휴관일·운영시간 (${f.sigungu})`} desc={desc} path={canon} noindex={thin} jsonld={ld} crumbs={[['홈', '/'], [c.label, `/${cat}`], [sg, `/${cat}/${f.sido_en}`], [f.name, canon]]}>
+<p class="crumb"><a href="/">홈</a> › <a href={`/${cat}`}>{c.label}</a> › <a href={`/${cat}/${f.sido_en}`}>{sg}</a> › {f.name}</p>
+<h1>{f.name} 휴관일·운영시간</h1>
+<p class="muted">{f.sido} {f.sigungu} · {f.address || '주소 정보 없음'}</p>
+<div class={`stat ${v.tone}`}><div class="big">{today.slice(5).replace('-', '월 ')}일 기준 · {v.label}</div><div class="sub">{v.sub}</div></div>
+<div class="card table-wrap"><table>
+<tr><th>현재 운영 상태</th><td>{v.label}{v.official ? '' : ' (공식 확인 전)'}</td></tr>
+<tr><th>변경 사유</th><td>{st?.reason || '등록된 임시 변경 없음 (이 서비스가 확인한 공식 자료 범위)'}</td></tr>
+<tr><th>적용 시작일</th><td>{st?.start_date || '정보 없음'}</td></tr>
+<tr><th>종료 예정일</th><td>{st?.end_date || '정보 없음'}</td></tr>
+<tr><th>정기 휴관일</th><td>{f.close_rule || '정보 없음'}</td></tr>
+{hours.map((h: any) => <tr><th>{h[0]}</th><td>{h[1]}</td></tr>)}
+{extra.map((h: any) => <tr><th>{h[0]}</th><td>{h[1]}</td></tr>)}
+<tr><th>전화</th><td>{f.phone || '정보 없음'}</td></tr>
+{f.homepage && <tr><th>공식 홈페이지</th><td><a href={/^https?:/.test(f.homepage) ? f.homepage : 'http://' + f.homepage} rel="nofollow noopener" target="_blank">{f.homepage}</a></td></tr>}
+<tr><th>마지막 확인 시각</th><td>{fmtKst(f.last_seen)}</td></tr>
+<tr><th>공식 원문</th><td><a href={f.source_url} rel="noopener" target="_blank">{f.source_name}</a> (자료 기준일 {f.source_date || '정보 없음'})</td></tr>
+</table></div>
+{rule.kind === 'rule' && (
+  <section><h2>앞으로 4주 정기 휴관 예정일</h2>
+  {next.length ? <p>{next.map((d) => dayLabel(d)).join(' · ')}</p> : <p>앞으로 4주 안에 해석 가능한 정기 휴관일이 없습니다.</p>}
+  <p class="muted">정기 휴관일 표기(“{f.close_rule}”)를 달력으로 계산한 값입니다. 공휴일은 {holidayKnown(today) ? '법정 공휴일' : '2026-12~2027-12 범위'} 기준이며, 임시 휴관·공사·행사로 인한 변경은 포함하지 않습니다.</p></section>
+)}
+<div class="ad-slot" id="ad-detail" aria-hidden="true"></div>
+<h2>변경 이력</h2>
+{hist.length ? <ul class="list">{hist.map((h: any) => <li><span class="pill">{h.kind}</span> {h.summary}<br /><small>{fmtKst(h.ts)}{h.old || h.new ? ` · ${h.old || '-'} → ${h.new || '-'}` : ''}</small></li>)}</ul> : <p>기록된 변경이 없습니다.</p>}
+<h2>주변 대체 {c.noun}</h2>
+{near.length ? <FacList rows={near} /> : <p>같은 지역의 다른 시설이 없습니다.</p>}
+<p><a href={`/area/${f.sido_en}/${encodeURIComponent(f.sigungu)}`}>{f.sigungu}의 모든 시설·쓰레기 배출 일정 보기</a></p>
+<h2>변경 알림 신청</h2>
+<form class="f card" method="post" action="/api/subscribe">
+<input type="hidden" name="facility_id" value={f.id} /><input type="hidden" name="back" value={canon} />
+<label>이메일</label><input type="email" name="email" required placeholder="you@example.com" />
+<label><input type="checkbox" name="consent" value="1" required style="width:auto" /> 이 시설의 휴관·변경 안내를 받기 위해 이메일 주소를 수집·이용하는 데 동의합니다. (목적 달성 후 파기, 언제든 철회 가능 — <a href="/privacy">개인정보처리방침</a>)</label>
+<button style="margin-top:8px">알림 신청</button>
+{sent === 'sub' && <p><b>신청이 접수되었습니다.</b></p>}
+</form>
+<h2>정보가 다른가요? 오류 신고</h2>
+<form class="f card" method="post" action="/api/report">
+<input type="hidden" name="facility_id" value={f.id} /><input type="hidden" name="back" value={canon} />
+<label>내용</label><textarea name="message" rows="3" required maxlength="800" placeholder="예: 공식 홈페이지에 임시 휴관 공지가 올라와 있습니다 (링크)"></textarea>
+<label>연락처(선택)</label><input name="contact" maxlength="100" />
+<button style="margin-top:8px">신고하기</button>
+{sent === 'rep' && <p><b>신고가 접수되었습니다. 감사합니다.</b></p>}
+</form>
+</Base>

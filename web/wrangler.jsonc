@@ -1,0 +1,11 @@
+{
+  "name": "today-closed",
+  "main": "dist/_worker.js/index.js",
+  "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "today-closed", "database_id": "3f016297-9bec-46ef-849d-b1e93277335f" }
+  ],
+  "observability": { "enabled": true }
+}

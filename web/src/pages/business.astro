@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+const sent = Astro.url.searchParams.get('sent');
+---
+<Base title="기업용 데이터·지역 광고 문의" desc="공공시설 휴관·운영 변경 데이터 제공, 지역 사업자 광고 게재 문의."><h1>기업용 데이터·광고 문의</h1>
+<p>수집·정제한 휴관/운영/배출/통제 변경 데이터의 제공(파일·API) 문의, 지역 사업자 광고 게재 문의를 받습니다. 현재 광고 지면은 준비 중이며, 문의는 접수만 하고 가격·조건은 별도 회신합니다.</p>
+<form class="f card" method="post" action="/api/inquiry"><input type="hidden" name="back" value="/business" />
+<label>문의 유형</label><select name="kind"><option>기업용 데이터</option><option>지역 사업자 광고</option></select>
+<label>회사·상호</label><input name="org" maxlength="100" /><label>이메일</label><input type="email" name="email" required />
+<label>내용</label><textarea name="message" rows="5" required maxlength="1500"></textarea>
+<input name="website" style="display:none" tabindex="-1" autocomplete="off" />
+<label><input type="checkbox" name="consent" value="1" required style="width:auto" /> 문의 처리를 위한 개인정보 수집·이용에 동의합니다.</label>
+<button style="margin-top:8px">문의 보내기</button>{sent === '1' && <p><b>접수되었습니다.</b></p>}</form></Base>

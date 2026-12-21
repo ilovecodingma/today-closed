@@ -1,0 +1,33 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { all } from '../../../lib/db';
+import { sidoShort, fmtKst, SITE } from '../../../lib/util';
+const { sido, sigungu } = Astro.params;
+const sgu = decodeURIComponent(sigungu || '');
+const db = Astro.locals.runtime.env.DB;
+const rows = await all(db, 'SELECT * FROM waste WHERE sido_en=? AND sigungu=? ORDER BY zone, zone_area', sido, sgu);
+if (!rows.length) return new Response('Not found', { status: 404 });
+const name = sidoShort(sido!);
+const last = rows.map((r: any) => r.last_seen).sort().pop();
+const first = JSON.parse(rows[0].data);
+const kinds: [string, string][] = [['life', '생활쓰레기(종량제)'], ['food', '음식물쓰레기'], ['reuse', '재활용품'], ['bulky', '기타·대형 폐기물']];
+const summary = (d: any) => ['life', 'food', 'reuse'].map((k) => d[k]?.days ? `${{ life: '생활', food: '음식물', reuse: '재활용' }[k]} ${d[k].days}` : '').filter(Boolean).join(' / ');
+const desc = `${name} ${sgu} 쓰레기 배출 요일·시간: ${summary(first) || '지자체 공개 정보'}. 미수거일 ${first.none_day || '정보 없음'}. 확인 ${fmtKst(last)}.`;
+---
+<Base title={`${name} ${sgu} 쓰레기·음식물·재활용 배출 요일과 시간`} desc={desc} crumbs={[['홈', '/'], ['쓰레기 배출', '/waste'], [name, `/waste/${sido}`], [sgu, `/waste/${sido}/${encodeURIComponent(sgu)}`]]}>
+<p class="crumb"><a href="/">홈</a> › <a href="/waste">쓰레기 배출</a> › <a href={`/waste/${sido}`}>{name}</a> › {sgu}</p>
+<h1>{name} {sgu} 쓰레기 배출 요일·시간</h1>
+<p class="muted">출처: 행정안전부 전국생활쓰레기배출정보표준데이터(공공데이터포털) · 마지막 확인 {fmtKst(last)} · 명절·공휴일 임시 변경은 반영되지 않으므로 <b>지자체 공지로 확인</b>하세요.</p>
+{rows.map((r: any) => { const d = JSON.parse(r.data); return (
+<section class="card"><h2 style="margin-top:0">{r.zone && r.zone !== '없음' ? r.zone : `${sgu} 전체`}{r.zone_area && r.zone_area !== '없음' ? ` · ${r.zone_area}` : ''}</h2>
+<div class="table-wrap"><table>
+{kinds.map(([k, label]) => d[k] && (d[k].days || d[k].method) ? <tr><th>{label}</th><td>{d[k].days ? <>요일: <b>{d[k].days}</b><br /></> : null}{d[k].start ? <>시간: {d[k].start} ~ {d[k].end}<br /></> : null}{d[k].method ? <>방법: {d[k].method}</> : null}{k === 'bulky' && d.bulky?.place ? <><br />장소: {d.bulky.place}</> : null}</td></tr> : null)}
+<tr><th>배출 장소</th><td>{[d.place_type, d.place].filter((x) => x && x !== '없음').join(' · ') || '정보 없음'}</td></tr>
+<tr><th>미수거일</th><td>{d.none_day || '정보 없음'}</td></tr>
+<tr><th>관리 부서·전화</th><td>{d.dept || '정보 없음'} {d.phone || ''}</td></tr>
+<tr><th>자료 기준일</th><td>{r.source_date || '정보 없음'}</td></tr>
+</table></div></section>
+);})}
+<p class="src">원문: <a href="https://www.data.go.kr/data/15025450/standard.do" rel="noopener" target="_blank">공공데이터포털 전국생활쓰레기배출정보표준데이터</a></p>
+<p><a href={`/area/${sido}/${encodeURIComponent(sgu)}`}>{sgu}의 도서관·수영장·체육시설 휴관 정보 보기</a></p>
+</Base>

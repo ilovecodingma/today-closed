@@ -1,0 +1,21 @@
+---
+import Base from '../../../layouts/Base.astro';
+import FacList from '../../../components/FacList.astro';
+import { all } from '../../../lib/db';
+import { CATS, sidoShort } from '../../../lib/util';
+const { cat, sido } = Astro.params;
+if (!cat || !['library', 'pool', 'sports'].includes(cat)) return new Response('Not found', { status: 404 });
+const db = Astro.locals.runtime.env.DB;
+const c = CATS[cat];
+const rows = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.cat=? AND f.sido_en=? ORDER BY f.sigungu, f.name`, cat, sido);
+if (!rows.length) return new Response('Not found', { status: 404 });
+const groups: Record<string, any[]> = {};
+for (const r of rows) (groups[r.sigungu || '기타'] ||= []).push(r);
+const sg = sidoShort(sido!);
+---
+<Base title={`${sg} ${c.label} 휴관일·운영시간 (${rows.length}곳)`} desc={`${sg} ${c.label} ${rows.length}곳의 정기 휴관일과 운영시간. 시군구별로 정리했고 공식 원문 링크와 확인 시각을 제공합니다.`} crumbs={[['홈', '/'], [c.label, `/${cat}`], [sg, `/${cat}/${sido}`]]}>
+<p class="crumb"><a href="/">홈</a> › <a href={`/${cat}`}>{c.label}</a> › {sg}</p>
+<h1>{sg} {c.label} 휴관일·운영시간</h1>
+<p class="muted">총 {rows.length}곳 · 지역 전체 보기: <a href={`/area/${sido}`}>{sg} 지역 안내</a></p>
+{Object.entries(groups).map(([g, list]) => <section><h2>{g} ({list.length})</h2><FacList rows={list} /></section>)}
+</Base>

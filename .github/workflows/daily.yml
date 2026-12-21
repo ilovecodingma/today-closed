@@ -1,0 +1,20 @@
+name: daily check
+on:
+  schedule: [{ cron: '30 18 * * *' }]   # 03:30 KST
+  workflow_dispatch:
+    inputs: { all: { description: 'IndexNow 전체 URL 통지', required: false, default: '' } }
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: https://today-closed.sung2011103.workers.dev
+      INGEST_KEY: ${{ secrets.INGEST_KEY }}
+      INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+      INDEXNOW_ALL: ${{ github.event.inputs.all }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - working-directory: collect
+        run: python -X utf8 daily.py

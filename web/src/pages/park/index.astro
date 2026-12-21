@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import FacList from '../../components/FacList.astro';
+import { all } from '../../lib/db';
+const db = Astro.locals.runtime.env.DB;
+const rows = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.cat='park' ORDER BY (s.state='정상'), f.name`);
+const part = rows.filter((r: any) => r.st_state && r.st_state !== '정상').length;
+---
+<Base title="국립공원 탐방로 통제·재개방 현황" desc={`전국 국립공원 ${rows.length}곳의 탐방로 통제·재개방 현황. 현재 ${part}곳 일부 통제. 국립공원공단 공식 통제정보와 공지 원문 링크 제공.`} crumbs={[['홈', '/'], ['국립공원', '/park']]}>
+<p class="crumb"><a href="/">홈</a> › 국립공원</p>
+<h1>국립공원 탐방로 통제·재개방 현황</h1>
+<p class="muted">국립공원공단 공식 누리집의 공원별 ‘실시간 통제정보’ 상태와 최근 통제·개방 공지를 6시간마다 확인합니다. 구체적인 통제 구간은 각 공지 원문에서 확인하세요.</p>
+<FacList rows={rows} />
+</Base>

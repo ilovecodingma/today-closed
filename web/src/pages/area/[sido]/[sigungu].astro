@@ -1,0 +1,21 @@
+---
+import Base from '../../../layouts/Base.astro';
+import FacList from '../../../components/FacList.astro';
+import { all } from '../../../lib/db';
+import { CATS, sidoShort } from '../../../lib/util';
+const { sido, sigungu } = Astro.params;
+const sgu = decodeURIComponent(sigungu || '');
+const db = Astro.locals.runtime.env.DB;
+const rows = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.sido_en=? AND f.sigungu=? ORDER BY f.cat, f.name`, sido, sgu);
+const w = await all(db, 'SELECT id FROM waste WHERE sido_en=? AND sigungu=? LIMIT 1', sido, sgu);
+if (!rows.length && !w.length) return new Response('Not found', { status: 404 });
+const name = sidoShort(sido!);
+const by: Record<string, any[]> = {};
+for (const r of rows) (by[r.cat] ||= []).push(r);
+---
+<Base title={`${name} ${sgu} 도서관·수영장·체육시설 휴관일과 쓰레기 배출 일정`} desc={`${name} ${sgu}의 공공시설 ${rows.length}곳 휴관일·운영시간과 쓰레기·음식물·재활용 배출 요일을 한 페이지에서 확인하세요.`} crumbs={[['홈', '/'], [name, `/area/${sido}`], [sgu, `/area/${sido}/${encodeURIComponent(sgu)}`]]}>
+<p class="crumb"><a href="/">홈</a> › <a href={`/area/${sido}`}>{name}</a> › {sgu}</p>
+<h1>{name} {sgu} 공공시설 휴관·배출 안내</h1>
+{w.length > 0 && <p><a href={`/waste/${sido}/${encodeURIComponent(sgu)}`}><b>{sgu} 쓰레기·음식물·재활용 배출 요일 보기</b></a></p>}
+{Object.entries(by).map(([c, list]) => <section><h2>{CATS[c]?.label} ({list.length})</h2><FacList rows={list} /></section>)}
+</Base>

@@ -1,0 +1,11 @@
+---
+import { facilityView, facPath, kstNow, ymd, CATS } from '../lib/util';
+const { rows = [], showCat = false } = Astro.props;
+const today = ymd(kstNow());
+---
+<ul class="list">
+{rows.map((f) => { const v = facilityView(f, f.st_state ? { state: f.st_state, reason: f.st_reason } : null, today); return (
+  <li><a href={facPath(f)}><b>{f.name}</b></a> <span class={`badge ${v.tone}`} style="font-size:12px">{v.label}</span><br />
+  <small>{showCat && CATS[f.cat]?.label + ' · '}{f.sido} {f.sigungu}{f.close_rule ? ` · 정기 휴관: ${f.close_rule}` : ''}</small></li>
+);})}
+</ul>

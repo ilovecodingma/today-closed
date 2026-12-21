@@ -1,0 +1,56 @@
+---
+import { isAdmin } from '../../lib/admin';
+import { all, one } from '../../lib/db';
+import { kstNow, ymd, fmtKst, sidoShort, CATS } from '../../lib/util';
+Astro.response.headers.set('cache-control', 'no-store');
+Astro.response.headers.set('x-robots-tag', 'noindex, nofollow');
+const env = Astro.locals.runtime.env;
+const ok = await isAdmin(Astro.request, env);
+const err = Astro.url.searchParams.get('e');
+let D: any = {};
+if (ok) {
+  const db = env.DB;
+  const since = (n: number) => ymd(kstNow(new Date(Date.now() - n * 86400000)));
+  D.daily = await all(db, `SELECT day, COUNT(DISTINCT visitor) v, COUNT(*) pv FROM hits WHERE klass='human' AND day>=? GROUP BY day ORDER BY day DESC`, since(13));
+  D.gsc = await all(db, `SELECT day, SUM(clicks) c, SUM(impressions) i FROM gsc WHERE kind='total' AND day>=? GROUP BY day ORDER BY day DESC`, since(27));
+  D.aiRef = await all(db, `SELECT ref_name, COUNT(*) n, COUNT(DISTINCT visitor) v FROM hits WHERE ref_kind='ai' AND klass='human' AND day>=? GROUP BY ref_name ORDER BY n DESC`, since(29));
+  D.aiPaths = await all(db, `SELECT path, ref_name, COUNT(*) n, MAX(ts) t FROM hits WHERE ref_kind='ai' AND klass='human' AND day>=? GROUP BY path, ref_name ORDER BY n DESC LIMIT 15`, since(29));
+  D.searchRef = await all(db, `SELECT ref_name, COUNT(*) n FROM hits WHERE ref_kind='search' AND klass='human' AND day>=? GROUP BY ref_name ORDER BY n DESC`, since(29));
+  D.bots = await all(db, `SELECT klass, bot, COUNT(*) n, COUNT(DISTINCT day) days, MAX(ts) t FROM hits WHERE klass IN ('ai_bot','search_bot') AND day>=? GROUP BY klass, bot ORDER BY klass, n DESC`, since(6));
+  D.queries = await all(db, `SELECT key, SUM(clicks) c, SUM(impressions) i, AVG(position) p FROM gsc WHERE kind='query' AND day>=? GROUP BY key ORDER BY i DESC LIMIT 15`, since(27));
+  const paths = await all(db, `SELECT path, COUNT(*) n FROM hits WHERE klass='human' AND day>=? GROUP BY path ORDER BY n DESC LIMIT 600`, since(13));
+  const reg: Record<string, number> = {};
+  for (const p of paths) { const m = p.path.match(/^\/(?:library|pool|sports|waste|area)\/([a-z]+)/); if (m) reg[m[1]] = (reg[m[1]] || 0) + p.n; }
+  D.regions = Object.entries(reg).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  D.runs = await all(db, `SELECT job, COUNT(*) n, SUM(ok) ok, MAX(ts) t FROM runs WHERE ts>=? GROUP BY job`, new Date(Date.now() - 7 * 86400000).toISOString());
+  D.lastFail = await all(db, `SELECT ts, job, detail FROM runs WHERE ok=0 ORDER BY id DESC LIMIT 5`);
+  D.fresh = await all(db, `SELECT cat, COUNT(*) n, MIN(last_seen) oldest, MAX(last_seen) newest, SUM(CASE WHEN last_seen < ? THEN 1 ELSE 0 END) stale FROM facilities GROUP BY cat`, new Date(Date.now() - 48 * 3600000).toISOString());
+  D.waste = await one(db, `SELECT COUNT(*) n, COUNT(DISTINCT sido_en||sigungu) sg, MIN(last_seen) oldest FROM waste`);
+  D.rec = await one(db, `SELECT v, ts FROM kv WHERE k='recommend'`);
+  D.reports = await all(db, `SELECT * FROM reports ORDER BY id DESC LIMIT 10`);
+  D.cnt = await one(db, `SELECT (SELECT COUNT(*) FROM reports) r, (SELECT COUNT(*) FROM subscriptions) s, (SELECT COUNT(*) FROM inquiries) q, (SELECT COUNT(*) FROM hits) h, (SELECT COUNT(*) FROM facilities) f, (SELECT COUNT(*) FROM changes) c`);
+  D.inq = await all(db, `SELECT kind, org, ts, substr(message,1,80) m FROM inquiries ORDER BY id DESC LIMIT 5`);
+}
+const max = (a: any[], k: string) => Math.max(1, ...a.map((x) => x[k] || 0));
+---
+<html lang="ko"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta name="robots" content="noindex,nofollow" /><title>관리자 | 오늘휴관</title>
+<style>body{font:15px/1.6 -apple-system,"Malgun Gothic",sans-serif;margin:0;background:#f4f6fa;color:#1a2233}.w{max-width:1000px;margin:0 auto;padding:16px}h1{font-size:22px}h2{font-size:17px;margin:0 0 8px}.c{background:#fff;border:1px solid #e3e8ef;border-radius:10px;padding:14px;margin:12px 0;overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1px solid #eef1f5;text-align:left;font-size:14px}th{color:#5b6678}.bar{display:inline-block;height:10px;background:#0b5fff;border-radius:3px;vertical-align:middle}.m{color:#5b6678;font-size:13px}input,button{font:inherit;padding:9px 12px;border:1px solid #c9d1de;border-radius:8px}button{background:#0b5fff;color:#fff;border:0}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.k{background:#fff;border:1px solid #e3e8ef;border-radius:10px;padding:10px}.k b{font-size:22px;display:block}</style></head><body><div class="w">
+<h1>오늘휴관 관리자</h1>
+{!ok ? (<form method="post" action="/admin/login" class="c"><p>관리자 비밀번호</p><input type="password" name="password" autocomplete="current-password" required /> <button>로그인</button>{err && <p style="color:#b3261e">비밀번호가 맞지 않습니다.</p>}</form>) : (<>
+<p class="m"><a href="/admin/logout">로그아웃</a> · 기준 {fmtKst(new Date().toISOString())}</p>
+<div class="g"><div class="k">시설<b>{D.cnt.f}</b></div><div class="k">변경 기록<b>{D.cnt.c}</b></div><div class="k">오류 신고<b>{D.cnt.r}</b></div><div class="k">알림 신청<b>{D.cnt.s}</b></div><div class="k">문의<b>{D.cnt.q}</b></div><div class="k">접속 로그<b>{D.cnt.h}</b></div></div>
+<div class="c"><h2>일별 방문자 (사람, 최근 14일)</h2><table><tr><th>날짜</th><th>방문자</th><th>페이지뷰</th><th></th></tr>{D.daily.map((d: any) => <tr><td>{d.day}</td><td>{d.v}</td><td>{d.pv}</td><td><span class="bar" style={`width:${Math.round((d.v / max(D.daily, 'v')) * 160)}px`}></span></td></tr>)}</table>{!D.daily.length && <p class="m">아직 방문 기록이 없습니다.</p>}<p class="m">방문자 = IP·UA·날짜 해시의 고유 수. 봇은 제외.</p></div>
+<div class="c"><h2>검색 노출·클릭 (Google Search Console, 최근 28일)</h2>{D.gsc.length ? <table><tr><th>날짜</th><th>노출</th><th>클릭</th></tr>{D.gsc.map((d: any) => <tr><td>{d.day}</td><td>{d.i}</td><td>{d.c}</td></tr>)}</table> : <p class="m">데이터 없음 — 신규 사이트는 색인·노출까지 며칠 걸리며 GSC 데이터는 2~3일 지연됩니다.</p>}</div>
+<div class="c"><h2>AI 서비스별 유입 (referer, 최근 30일)</h2>{D.aiRef.length ? <table><tr><th>서비스</th><th>방문</th><th>고유</th></tr>{D.aiRef.map((d: any) => <tr><td>{d.ref_name}</td><td>{d.n}</td><td>{d.v}</td></tr>)}</table> : <p class="m">관측된 AI 유입 없음.</p>}
+<h2 style="margin-top:14px">검색엔진 유입</h2>{D.searchRef.length ? <table>{D.searchRef.map((d: any) => <tr><td>{d.ref_name}</td><td>{d.n}</td></tr>)}</table> : <p class="m">없음</p>}</div>
+<div class="c"><h2>관측 가능한 AI 인용 (AI 답변의 링크를 눌러 들어온 방문)</h2>{D.aiPaths.length ? <table><tr><th>페이지</th><th>출처</th><th>횟수</th><th>최근</th></tr>{D.aiPaths.map((d: any) => <tr><td>{d.path}</td><td>{d.ref_name}</td><td>{d.n}</td><td>{fmtKst(d.t)}</td></tr>)}</table> : <p class="m">없음. (referer가 없는 AI 앱 유입·답변 안의 비클릭 인용은 관측할 수 없습니다. 크롤러 방문과는 별도 집계입니다.)</p>}</div>
+<div class="c"><h2>검색·AI 크롤러 접근 (UA 로그, 최근 7일 — 인용 유입과 별개)</h2>{D.bots.length ? <table><tr><th>구분</th><th>봇</th><th>요청</th><th>방문 일수</th><th>최근</th></tr>{D.bots.map((d: any) => <tr><td>{d.klass === 'ai_bot' ? 'AI' : '검색'}</td><td>{d.bot}</td><td>{d.n}</td><td>{d.days}</td><td>{fmtKst(d.t)}</td></tr>)}</table> : <p class="m">크롤러 접근 기록 없음.</p>}</div>
+<div class="c"><h2>인기 검색어 (GSC)</h2>{D.queries.length ? <table><tr><th>검색어</th><th>노출</th><th>클릭</th><th>평균순위</th></tr>{D.queries.map((d: any) => <tr><td>{d.key}</td><td>{d.i}</td><td>{d.c}</td><td>{Number(d.p).toFixed(1)}</td></tr>)}</table> : <p class="m">데이터 없음</p>}</div>
+<div class="c"><h2>지역별 수요 (경로 조회수, 14일)</h2>{D.regions.length ? <table>{D.regions.map((r: any) => <tr><td>{sidoShort(r[0])}</td><td>{r[1]}</td></tr>)}</table> : <p class="m">데이터 없음</p>}</div>
+<div class="c"><h2>수집 성공률 (최근 7일)</h2><table><tr><th>작업</th><th>실행</th><th>성공</th><th>마지막</th></tr>{D.runs.map((r: any) => <tr><td>{r.job}</td><td>{r.n}</td><td>{r.ok} ({Math.round((r.ok / r.n) * 100)}%)</td><td>{fmtKst(r.t)}</td></tr>)}</table>{D.lastFail.length > 0 && <><h2 style="margin-top:12px">최근 실패</h2><table>{D.lastFail.map((r: any) => <tr><td>{fmtKst(r.ts)}</td><td>{r.job}</td><td>{r.detail}</td></tr>)}</table></>}</div>
+<div class="c"><h2>갱신 지연</h2><table><tr><th>분류</th><th>건수</th><th>가장 오래된 확인</th><th>48시간 초과</th></tr>{D.fresh.map((r: any) => <tr><td>{CATS[r.cat]?.label}</td><td>{r.n}</td><td>{fmtKst(r.oldest)}</td><td>{r.stale}</td></tr>)}<tr><td>쓰레기 배출</td><td>{D.waste.n} ({D.waste.sg}개 시군구)</td><td>{fmtKst(D.waste.oldest)}</td><td></td></tr></table></div>
+<div class="c"><h2>신규 수집 대상·시장 추천 (주간)</h2>{D.rec ? <pre style="white-space:pre-wrap;margin:0">{D.rec.v}</pre> : <p class="m">아직 생성되지 않음 (주간 분석 작업이 채웁니다).</p>}</div>
+<div class="c"><h2>운영 비용</h2><p><b>0원</b> — Cloudflare Workers/D1 무료 플랜, GitHub Actions(공개 저장소) 무료, 도메인 workers.dev 무료. 유료 전환 작업 없음.</p><p class="m">D1 일일 무료 한도: 쓰기 10만 행·읽기 500만 행. 현재 접속 로그 누적 {D.cnt.h}행.</p></div>
+<div class="c"><h2>최근 오류 신고</h2>{D.reports.length ? <table>{D.reports.map((r: any) => <tr><td>{fmtKst(r.ts)}</td><td>{r.facility_id}</td><td>{r.message}</td></tr>)}</table> : <p class="m">없음</p>}<h2 style="margin-top:12px">최근 문의</h2>{D.inq.length ? <table>{D.inq.map((r: any) => <tr><td>{fmtKst(r.ts)}</td><td>{r.kind} {r.org}</td><td>{r.m}</td></tr>)}</table> : <p class="m">없음</p>}</div>
+</>)}
+</div></body></html>
