@@ -14,6 +14,8 @@ if (decodeURIComponent(Astro.url.pathname) !== decodeURIComponent(canon)) return
 const st: any = await one(db, 'SELECT * FROM status WHERE facility_id=?', f.id);
 const hist = await all(db, 'SELECT * FROM changes WHERE facility_id=? ORDER BY ts DESC LIMIT 15', f.id);
 const near = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.cat=? AND f.id!=? AND f.sido_en=? ORDER BY (CASE WHEN f.sigungu=? THEN 0 ELSE 1 END), ((f.lat-?)*(f.lat-?)+(f.lon-?)*(f.lon-?)*0.64) LIMIT 5`, f.cat, f.id, f.sido_en, f.sigungu, f.lat || 0, f.lat || 0, f.lon || 0, f.lon || 0);
+const chk: any = await one(db, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='facilities'");
+const seenAt = chk?.t && chk.t > (f.last_seen || '') ? chk.t : f.last_seen;
 const today = ymd(kstNow());
 const v = facilityView(f, st, today);
 const rule = parseRule(f.close_rule);
@@ -23,7 +25,7 @@ const extra = f.extra ? JSON.parse(f.extra) : [];
 const c = CATS[cat];
 const sg = sidoShort(f.sido_en);
 const sent = Astro.url.searchParams.get('sent');
-const desc = `${f.sido} ${f.sigungu} ${f.name}의 정기 휴관일(${f.close_rule || '정보 없음'})과 운영시간, 오늘 운영 상태를 공식 자료 기준으로 확인하세요. 마지막 확인 ${fmtKst(f.last_seen)}.`;
+const desc = `${f.sido} ${f.sigungu} ${f.name}의 정기 휴관일(${f.close_rule || '정보 없음'})과 운영시간, 오늘 운영 상태를 공식 자료 기준으로 확인하세요. 마지막 확인 ${fmtKst(seenAt)}.`;
 const ld: any[] = [{
   '@context': 'https://schema.org', '@type': c.schema, name: f.name, url: SITE + canon,
   address: { '@type': 'PostalAddress', streetAddress: f.address, addressRegion: f.sido, addressLocality: f.sigungu, addressCountry: 'KR' },
@@ -48,7 +50,7 @@ const thin = !f.close_rule && !hours.length;
 {extra.map((h: any) => <tr><th>{h[0]}</th><td>{h[1]}</td></tr>)}
 <tr><th>전화</th><td>{f.phone || '정보 없음'}</td></tr>
 {f.homepage && <tr><th>공식 홈페이지</th><td><a href={/^https?:/.test(f.homepage) ? f.homepage : 'http://' + f.homepage} rel="nofollow noopener" target="_blank">{f.homepage}</a></td></tr>}
-<tr><th>마지막 확인 시각</th><td>{fmtKst(f.last_seen)}</td></tr>
+<tr><th>마지막 확인 시각</th><td>{fmtKst(seenAt)}</td></tr>
 <tr><th>공식 원문</th><td><a href={f.source_url} rel="noopener" target="_blank">{f.source_name}</a> (자료 기준일 {f.source_date || '정보 없음'})</td></tr>
 </table></div>
 {rule.kind === 'rule' && (

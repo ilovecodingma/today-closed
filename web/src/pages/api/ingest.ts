@@ -21,7 +21,10 @@ export const GET: APIRoute = async ({ request, locals }) => {
   return json({ cats, waste, runs, now: new Date().toISOString() });
 };
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async (ctx) => {
+  try { return await handle(ctx); } catch (e: any) { return json({ error: 'server', message: String(e?.message || e) }, 500); }
+};
+const handle: APIRoute = async ({ request, locals }) => {
   const env = (locals as any).runtime.env;
   if (!auth(request, env)) return json({ error: 'unauthorized' }, 401);
   const db = env.DB;
@@ -35,12 +38,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const ids = rows.map((r) => r.id);
     const ex = new Map<string, any>();
     for (const part of chunk(ids, 90)) {
-      const res = await db.prepare(`SELECT id,hash,close_rule,hours FROM facilities WHERE id IN (${ph(part.length)})`).bind(...part).all();
+      const res = await db.prepare(`SELECT id,hash,close_rule,hours,last_seen FROM facilities WHERE id IN (${ph(part.length)})`).bind(...part).all();
       for (const r of res.results as any[]) ex.set(r.id, r);
     }
     const stmts: any[] = [];
     const seen: string[] = [];
-    let added = 0, changed = 0;
+    let added = 0, changed = 0, unchangedFresh = 0;
     for (const r of rows) {
       const old = ex.get(r.id);
       const sido_en = sidoEn(r.sido || '');
@@ -58,11 +61,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
         if ((old.close_rule || '') !== (r.close_rule || '')) add('정기 휴관일 변경', '공식 자료의 정기 휴관일이 바뀌었습니다', old.close_rule, r.close_rule);
         if ((old.hours || '') !== (r.hours || '')) add('운영시간 변경', '공식 자료의 운영시간이 바뀌었습니다', old.hours, r.hours);
         if ((old.close_rule || '') === (r.close_rule || '') && (old.hours || '') === (r.hours || '')) add('정보 갱신', '시설 정보(연락처·주소 등)가 갱신되었습니다', '', '');
-      } else seen.push(r.id);
+      } else if (!old.last_seen || Date.now() - Date.parse(old.last_seen) > 20 * 3600 * 1000) seen.push(r.id); // D1 무료 쓰기 한도 보호: 하루 한 번만 갱신
+      else unchangedFresh++;
     }
     for (const part of chunk(seen, 90)) stmts.push(db.prepare(`UPDATE facilities SET last_seen=? WHERE id IN (${ph(part.length)})`).bind(now, ...part));
     for (const part of chunk(stmts, 90)) await db.batch(part);
-    stats = { ...stats, added, changed, unchanged: seen.length };
+    stats = { ...stats, added, changed, unchanged: seen.length + unchangedFresh };
   } else if (body.op === 'status') {
     const stmts: any[] = [];
     let changed = 0;
@@ -98,22 +102,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
     stats = { ...stats, added };
   } else if (body.op === 'waste') {
     const ids = rows.map((r) => r.id);
-    const ex = new Map<string, string>();
+    const ex = new Map<string, any>();
     for (const part of chunk(ids, 90)) {
-      const res = await db.prepare(`SELECT id,hash FROM waste WHERE id IN (${ph(part.length)})`).bind(...part).all();
-      for (const r of res.results as any[]) ex.set(r.id, r.hash);
+      const res = await db.prepare(`SELECT id,hash,last_seen FROM waste WHERE id IN (${ph(part.length)})`).bind(...part).all();
+      for (const r of res.results as any[]) ex.set(r.id, r);
     }
     const stmts: any[] = [];
     const seen: string[] = [];
     let changed = 0, added = 0;
     for (const r of rows) {
-      const h = ex.get(r.id);
+      const o = ex.get(r.id); const h = o?.hash;
       if (h === undefined || h !== r.hash) {
         if (h === undefined) added++; else changed++;
         stmts.push(db.prepare(`INSERT INTO waste(id,sido,sido_en,sigungu,zone,zone_area,data,source_date,hash,last_seen) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sido=excluded.sido,sido_en=excluded.sido_en,sigungu=excluded.sigungu,zone=excluded.zone,zone_area=excluded.zone_area,data=excluded.data,source_date=excluded.source_date,hash=excluded.hash,last_seen=excluded.last_seen`)
           .bind(r.id, r.sido, sidoEn(r.sido || ''), r.sigungu, r.zone, r.zone_area, r.data, r.source_date, r.hash, now));
         if (h !== undefined) stmts.push(db.prepare(`INSERT INTO changes(facility_id,ts,kind,summary,old,new,source_url) VALUES(?,?,?,?,?,?,?)`).bind('waste:' + r.id, now, '배출 정보 변경', `${r.sido} ${r.sigungu} ${r.zone || ''} 배출 정보가 바뀌었습니다`, '', '', 'https://www.data.go.kr/data/15025450/standard.do'));
-      } else seen.push(r.id);
+      } else if (!o.last_seen || Date.now() - Date.parse(o.last_seen) > 20 * 3600 * 1000) seen.push(r.id);
     }
     for (const part of chunk(seen, 90)) stmts.push(db.prepare(`UPDATE waste SET last_seen=? WHERE id IN (${ph(part.length)})`).bind(now, ...part));
     for (const part of chunk(stmts, 90)) await db.batch(part);
