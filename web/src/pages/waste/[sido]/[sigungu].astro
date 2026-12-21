@@ -31,5 +31,6 @@ const desc = `${name} ${sgu} 쓰레기 배출 요일·시간: ${summary(first) |
 </table></div></section>
 );})}
 <p class="src">원문: <a href="https://www.data.go.kr/data/15025450/standard.do" rel="noopener" target="_blank">공공데이터포털 전국생활쓰레기배출정보표준데이터</a></p>
+<p><a href={`/yeonmal/waste/${sido}/${encodeURIComponent(sgu)}`}>{sgu} 연말연시(성탄절·신정) 쓰레기 배출 일정 보기</a></p>
 <p><a href={`/area/${sido}/${encodeURIComponent(sgu)}`}>{sgu}의 도서관·수영장·체육시설 휴관 정보 보기</a></p>
 </Base>

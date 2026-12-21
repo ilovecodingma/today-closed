@@ -1,0 +1,126 @@
+---
+import Base from '../layouts/Base.astro';
+import { all } from '../lib/db';
+import { SIDO_LIST, sidoShort, fmtKst, facPath } from '../lib/util';
+import { YDATES, TOPICS, FAQ, DS_LABEL, DS_CLASS, WS_LABEL, WS_CLASS, facDay, holidayHours, weekdayHours, countStates, wasteDay, cached } from '../lib/yeonmal';
+const { topic, rest } = Astro.props;
+const T = TOPICS[topic || ''];
+let nf = !T;
+const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+const segs = (rest || '').split('/').filter(Boolean).map(dec);
+if (segs.length > 2) nf = true;
+const db = Astro.locals.runtime.env.DB;
+const isW = topic === 'waste';
+const inCats = (T?.cats || []).map(() => '?').join(',');
+const base = `/yeonmal/${topic}`;
+const dateHead = YDATES.map((y) => `${y.short.replace('(', ' (')}`);
+
+let level = 0, sido = '', sg = '';
+let sidoRows: any[] = [], items: any[] = [];
+if (nf) {
+} else if (segs.length === 0) {
+  level = 0;
+  sidoRows = await cached('ym-' + topic, 3600, () => isW
+    ? all(db, 'SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM waste GROUP BY sido_en')
+    : all(db, `SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM facilities WHERE cat IN (${inCats}) AND (close_rule!='' OR hours!='') GROUP BY sido_en`, ...T.cats));
+} else {
+  sido = segs[0];
+  if (!SIDO_LIST.find((s) => s.en === sido)) nf = true;
+  else if (segs.length === 1) {
+    level = 1;
+    items = isW ? await all(db, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido)
+      : await all(db, `SELECT * FROM facilities WHERE cat IN (${inCats}) AND sido_en=? AND (close_rule!='' OR hours!='') ORDER BY sigungu, name`, ...T.cats, sido);
+  } else {
+    level = 2; sg = segs[1];
+    items = isW ? await all(db, 'SELECT * FROM waste WHERE sido_en=? AND sigungu=? ORDER BY zone, zone_area', sido, sg)
+      : await all(db, `SELECT * FROM facilities WHERE cat IN (${inCats}) AND sido_en=? AND sigungu=? AND (close_rule!='' OR hours!='') ORDER BY cat, name`, ...T.cats, sido, sg);
+  }
+  if (!nf && !items.length) nf = true;
+}
+if (nf) Astro.response.status = 404;
+const sname = sido ? sidoShort(sido) : '';
+let title = '', desc = '', h1 = '', qa: [string, string][] = [], crumbs: [string, string][] = [['홈', '/'], ['연말연시', '/yeonmal']];
+let path = base;
+let groups: Record<string, any[]> = {};
+let cs: any = null;
+if (!nf) {
+const own = 0;
+const k = (d: string) => d;
+if (level === 0) {
+  title = `${T.h} - 전국 시군구별 (12/24·12/25·12/31·1/1)`;
+  h1 = T.h + ' 확인 (전국)';
+  desc = `성탄절(12/25)·신정(1/1) 전후 ${T.noun} ${isW ? '배출 요일·미수거일' : '정기 휴관일·공휴일 운영시간'}을 시·도, 시군구별로 확인하세요. 공공데이터 기준이며 임시 변경은 공식 공지 확인이 필요합니다.`;
+  crumbs.push([T.label, base]);
+} else if (level === 1) {
+  path = `${base}/${sido}`;
+  crumbs.push([T.label, base], [sname, path]);
+  if (isW) {
+    title = `${sname} 연말연시 쓰레기 배출 일정 (성탄절·신정) 시군구별`;
+    h1 = `${sname} 연말연시 쓰레기 배출 일정`;
+    desc = `${sname} ${items.length}개 시군구의 성탄절(12/25)·12/31·신정(1/1) 쓰레기·음식물·재활용 배출 가능 여부를 배출 요일과 미수거일 표기로 확인하세요.`;
+  } else {
+    cs = countStates(items);
+    for (const f of items) (groups[f.sigungu || '기타'] ||= []).push(f);
+    title = `${sname} 성탄절·신정 ${T.noun} ${topic === 'library' ? '휴관' : '운영'} 시군구별`;
+    h1 = `${sname} 성탄절·신정 ${T.h.replace(/^(성탄절·신정|신정·성탄절) /, '')}`;
+    desc = `${sname} ${T.noun} ${items.length}곳 중 12/25 휴관 표기 ${cs['2026-12-25'].closed}곳, 1/1 휴관 표기 ${cs['2027-01-01'].closed}곳. 시군구별 휴관일과 공휴일 운영시간을 확인하세요.`;
+    qa = [[`${sname} ${T.noun}은 성탄절(12/25)에 쉬나요?`, `정기 휴관일 표기 기준 ${sname} ${T.noun} ${items.length}곳 중 ${cs['2026-12-25'].closed}곳이 12/25 휴관으로 표기되어 있습니다. 임시 휴관은 반영되지 않았으므로 공식 홈페이지 확인이 필요합니다.`], [`${sname} ${T.noun}은 신정(1/1)에 쉬나요?`, `정기 휴관일 표기 기준 ${items.length}곳 중 ${cs['2027-01-01'].closed}곳이 1/1 휴관으로 표기되어 있습니다.`]];
+  }
+} else {
+  path = `${base}/${sido}/${encodeURIComponent(sg)}`;
+  crumbs.push([T.label, base], [sname, `${base}/${sido}`], [sg, path]);
+  if (isW) {
+    title = `${sname} ${sg} 연말연시 쓰레기 배출 (성탄절·신정 수거 여부)`;
+    h1 = `${sname} ${sg} 연말연시 쓰레기 배출 일정`;
+    let d0: any = {}; try { d0 = JSON.parse(items[0].data); } catch { /* */ }
+    desc = `${sname} ${sg} 성탄절(12/25)·신정(1/1) 쓰레기·음식물·재활용 배출 가능 여부. 미수거일 표기: ${d0.none_day || '정보 없음'}. 지자체 공지 확인 필요.`;
+    qa = [[`${sname} ${sg} 성탄절에 쓰레기 배출해도 되나요?`, `지자체가 제출한 미수거일 표기는 “${d0.none_day || '정보 없음'}”입니다. 12/25는 공휴일입니다. 연말연시 특별 수거 일정은 ${sg} 공지로 확인하세요.`]];
+  } else {
+    cs = countStates(items);
+    title = `${sname} ${sg} 성탄절·신정 ${T.noun} ${topic === 'library' ? '휴관' : '운영'} 안내`;
+    h1 = `${sname} ${sg} 성탄절·신정 ${T.noun} ${topic === 'library' ? '휴관' : '운영'}`;
+    const cl = (d: string) => items.filter((f) => facDay(f, d) === 'closed').map((f) => f.name);
+    const c25 = cl('2026-12-25'), c1 = cl('2027-01-01');
+    desc = `${sname} ${sg} ${T.noun} ${items.length}곳: 12/25 휴관 표기 ${c25.length}곳, 1/1 휴관 표기 ${c1.length}곳. 시설별 정기 휴관일과 공휴일 운영시간.`;
+    qa = [[`${sg} ${T.noun}은 12월 25일에 쉬나요?`, c25.length ? `정기 휴관일 표기 기준 ${c25.slice(0, 8).join(', ')}${c25.length > 8 ? ` 등 ${c25.length}곳` : ''}이(가) 12/25 휴관으로 표기되어 있습니다. 나머지는 정기 휴관일이 아니지만 임시 휴관은 공식 확인이 필요합니다.` : `정기 휴관일 표기상 12/25 휴관으로 표기된 ${T.noun}은 없습니다. 임시 휴관은 반영되지 않았으니 공식 확인이 필요합니다.`], [`${sg} ${T.noun}은 1월 1일에 쉬나요?`, c1.length ? `정기 휴관일 표기 기준 ${c1.slice(0, 8).join(', ')}${c1.length > 8 ? ` 등 ${c1.length}곳` : ''}이(가) 1/1 휴관으로 표기되어 있습니다.` : `정기 휴관일 표기상 1/1 휴관으로 표기된 ${T.noun}은 없습니다. 공식 확인이 필요합니다.`]];
+  }
+}
+}
+---
+{nf ? <Base title="페이지를 찾을 수 없습니다" noindex={true}><h1>페이지를 찾을 수 없습니다</h1><p><a href="/yeonmal">연말연시 휴관 안내</a>로 돌아가세요.</p></Base> : <Base title={title} desc={desc} path={path} jsonld={qa.length ? [FAQ(qa)] : []} crumbs={crumbs}>
+<p class="crumb"><a href="/">홈</a> › <a href="/yeonmal">연말연시</a> › {level ? <a href={base}>{T.label}</a> : T.label}{level > 0 && <> › {level === 2 ? <a href={`${base}/${sido}`}>{sname}</a> : sname}</>}{level === 2 && <> › {sg}</>}</p>
+<h1>{h1}</h1>
+<p class="muted">대상: 12/24(목) · 12/25(금, 성탄절·공휴일) · 12/31(목) · 1/1(금, 신정·공휴일). {isW ? '배출 요일과 미수거일 표기로 계산한 값이며, 연말연시 특별 수거·임시 변경은 반영되지 않았습니다. 지자체 공지로 확인하세요.' : '정기 휴관일 원문으로 계산한 값이며, 임시 휴관·연말 특별 운영은 반영되지 않았습니다. 공식 공지 확인이 필요합니다.'}</p>
+
+{level === 0 && <>
+<div class="grid">{SIDO_LIST.filter((s) => sidoRows.find((r: any) => r.sido_en === s.en)).map((s) => { const r = sidoRows.find((x: any) => x.sido_en === s.en); return <a href={`${base}/${s.en}`}><b>{s.short}</b><small>{r.g}개 시군구</small></a>; })}</div>
+<p><a href="/yeonmal">연말연시 휴관 총정리</a></p></>}
+
+{level === 1 && isW && <><div class="grid">{items.map((r: any) => <a href={`${base}/${sido}/${encodeURIComponent(r.sigungu)}`}><b>{r.sigungu}</b><small>{r.n}개 구역 정보</small></a>)}</div></>}
+
+{level === 1 && !isW && <>
+<div class="card table-wrap"><table><tr><th>날짜</th><th>휴관 표기</th><th>정기 휴관 아님</th><th>확인 필요</th></tr>
+{YDATES.map((y) => <tr><td>{y.short} {y.tag}</td><td>{cs[y.d].closed}곳</td><td>{cs[y.d].open}곳</td><td>{cs[y.d].unk}곳</td></tr>)}</table></div>
+<h2>시군구별</h2>
+<div class="grid">{Object.keys(groups).map((g) => <a href={`${base}/${sido}/${encodeURIComponent(g)}`}><b>{g}</b><small>{groups[g].length}곳 · 12/25 휴관 표기 {groups[g].filter((f: any) => facDay(f, '2026-12-25') === 'closed').length}곳</small></a>)}</div></>}
+
+{level === 2 && !isW && <>
+<div class="card table-wrap"><table>
+<tr><th>시설</th><th>정기 휴관일(원문)</th>{YDATES.map((y) => <th>{y.short}</th>)}<th>공휴일 운영시간</th></tr>
+{items.map((f: any) => <tr><td><a href={facPath(f)}>{f.name}</a></td><td>{f.close_rule || '정보 없음'}</td>{YDATES.map((y) => { const s = facDay(f, y.d); return <td><span class={`badge ${DS_CLASS[s]}`}>{DS_LABEL[s]}</span></td>; })}<td>{holidayHours(f) || '표기 없음'}</td></tr>)}
+</table></div>
+<p class="muted">‘정기 휴관일 아님’은 원문 규칙상 휴관일이 아니라는 뜻이며 운영을 보장하지 않습니다. 공식 홈페이지·전화로 확인하세요.</p></>}
+
+{level === 2 && isW && items.map((r: any) => { let d: any = {}; try { d = JSON.parse(r.data); } catch { /* */ } const kinds: [string, string][] = [['life', '생활쓰레기'], ['food', '음식물쓰레기'], ['reuse', '재활용품']]; return (
+<section class="card"><h2 style="margin-top:0">{r.zone && r.zone !== '없음' ? r.zone : `${sg} 전체`}{r.zone_area && r.zone_area !== '없음' ? ` · ${r.zone_area}` : ''}</h2>
+<p>미수거일 표기: <b>{d.none_day || '정보 없음'}</b> · 문의 {d.dept || ''} {d.phone || ''}</p>
+<div class="table-wrap"><table><tr><th>종류(배출 요일)</th>{YDATES.map((y) => <th>{y.short}</th>)}</tr>
+{kinds.filter(([kk]) => d[kk] && d[kk].days).map(([kk, lb]) => <tr><td>{lb}<br /><small>{d[kk].days}</small></td>{YDATES.map((y) => { const s = wasteDay(d[kk], d.none_day || '', y.d); return <td><span class={`badge ${WS_CLASS[s]}`}>{WS_LABEL[s]}</span></td>; })}</tr>)}
+</table></div></section>); })}
+
+{level === 2 && <p>
+{isW ? <><a href={`/waste/${sido}/${encodeURIComponent(sg)}`}>{sg} 전체 배출 정보</a> · <a href={`/area/${sido}/${encodeURIComponent(sg)}`}>{sg} 시설 휴관 정보</a></> : <><a href={`/area/${sido}/${encodeURIComponent(sg)}`}>{sg} 시설·쓰레기 배출 정보</a> · <a href={`/yeonmal/waste/${sido}/${encodeURIComponent(sg)}`}>{sg} 연말연시 쓰레기 배출</a></>}
+· <a href={`${base}/${sido}`}>{sname} 전체</a></p>}
+{qa.length > 0 && <><h2>자주 묻는 질문</h2>{qa.map(([q, a]) => <section class="card"><h3 style="margin-top:0">{q}</h3><p>{a}</p></section>)}</>}
+<p class="src">원문: <a href={isW ? 'https://www.data.go.kr/data/15025450/standard.do' : 'https://www.data.go.kr/'} rel="noopener" target="_blank">공공데이터포털</a> · 다른 주제: <a href="/yeonmal/library">도서관</a> · <a href="/yeonmal/sports">수영장·체육시설</a> · <a href="/yeonmal/waste">쓰레기 배출</a> · <a href="/yeonmal/park">국립공원 해맞이</a></p>
+</Base> }

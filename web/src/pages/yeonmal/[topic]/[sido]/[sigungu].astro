@@ -1,0 +1,5 @@
+---
+import YeonmalPage from '../../../../components/YeonmalPage.astro';
+const { topic, sido, sigungu } = Astro.params;
+---
+<YeonmalPage topic={topic} rest={`${sido}/${sigungu}`} />

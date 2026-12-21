@@ -59,6 +59,7 @@ const thin = !f.close_rule && !hours.length;
   <p class="muted">정기 휴관일 표기(“{f.close_rule}”)를 달력으로 계산한 값입니다. 공휴일은 {holidayKnown(today) ? '법정 공휴일' : '2026-12~2027-12 범위'} 기준이며, 임시 휴관·공사·행사로 인한 변경은 포함하지 않습니다.</p></section>
 )}
 <div class="ad-slot" id="ad-detail" aria-hidden="true"></div>
+<p><a href={`/yeonmal/${cat === 'library' ? 'library' : 'sports'}/${f.sido_en}/${encodeURIComponent(f.sigungu)}`}>{f.sigungu} 성탄절·신정 {c.noun} 휴관·운영 보기</a></p>
 <h2>변경 이력</h2>
 {hist.length ? <ul class="list">{hist.map((h: any) => <li><span class="pill">{h.kind}</span> {h.summary}<br /><small>{fmtKst(h.ts)}{h.old || h.new ? ` · ${h.old || '-'} → ${h.new || '-'}` : ''}</small></li>)}</ul> : <p>기록된 변경이 없습니다.</p>}
 <h2>주변 대체 {c.noun}</h2>

@@ -1,0 +1,43 @@
+---
+import Base from '../../layouts/Base.astro';
+import { all } from '../../lib/db';
+import { SITE } from '../../lib/util';
+import { YDATES, FAQ, TOPICS, countStates, cached } from '../../lib/yeonmal';
+const db = Astro.locals.runtime.env.DB;
+const st = await cached('ym-hub', 3600, async () => {
+  const out: any = {};
+  for (const k of ['library', 'sports']) {
+    const rows = await all(db, `SELECT close_rule, COUNT(*) n FROM facilities WHERE cat IN (${TOPICS[k].cats.map(() => '?').join(',')}) GROUP BY close_rule`, ...TOPICS[k].cats);
+    const exp: any[] = []; for (const r of rows) for (let i = 0; i < r.n; i++) exp.push({ close_rule: r.close_rule });
+    out[k] = { total: exp.length, c: countStates(exp) };
+  }
+  return out;
+});
+const l = st.library, s = st.sports;
+const qa: [string, string][] = [
+  ['12월 25일 성탄절에 도서관은 문 여나요?', `공공데이터 정기 휴관일 표기 기준으로 전국 도서관 ${l.total.toLocaleString()}곳 중 ${l.c['2026-12-25'].closed.toLocaleString()}곳이 12월 25일 휴관으로 표기되어 있습니다. 시군구별 목록은 지역 페이지에서 확인하세요. 임시 휴관은 반영되지 않으므로 공식 홈페이지 확인이 필요합니다.`],
+  ['1월 1일 신정에 도서관은 쉬나요?', `정기 휴관일 표기 기준 전국 도서관 ${l.total.toLocaleString()}곳 중 ${l.c['2027-01-01'].closed.toLocaleString()}곳이 1월 1일 휴관으로 표기되어 있습니다. 2027년 1월 1일은 금요일이며 법정 공휴일입니다.`],
+  ['12월 31일에도 도서관·체육시설이 운영하나요?', '12월 31일(목)은 법정 공휴일이 아니므로 평일 운영 표기를 따르는 곳이 많지만, 시설별 연말 단축·휴관은 공식 공지로 확인해야 합니다.'],
+  ['연말연시 쓰레기 배출은 어떻게 하나요?', '12월 25일과 1월 1일은 공휴일이라 지자체별로 미수거일로 표기한 곳이 많습니다. 시군구별 배출 요일과 미수거일 표기를 지역 페이지에서 확인하고, 연말연시 특별 수거 공지는 지자체 홈페이지로 확인하세요.'],
+];
+---
+<Base title="성탄절·신정 휴관 총정리 - 연말연시 도서관·쓰레기 배출·체육시설·국립공원" desc={`12/24~25 성탄절, 12/31~1/1 신정에 문 여는 곳은? 전국 도서관 ${l.total.toLocaleString()}곳·수영장·체육시설의 휴관 표기, 시군구별 쓰레기 배출·미수거일, 국립공원 해맞이 통제 공지를 공식 자료 기준으로 정리했습니다.`} path="/yeonmal" jsonld={[FAQ(qa)]} crumbs={[['홈', '/'], ['연말연시', '/yeonmal']]}>
+<p class="crumb"><a href="/">홈</a> › 연말연시</p>
+<h1>성탄절·신정 연말연시 휴관 총정리</h1>
+<p class="muted">대상 날짜: 12/24(목) · 12/25(금, 성탄절) · 12/31(목) · 1/1(금, 신정). 12/25와 1/1은 법정 공휴일입니다. 공공데이터에 실린 정기 휴관일 표기와 배출 정보로 계산한 값이며, 임시 휴관·연말 특별 운영은 반영되지 않으니 공식 공지로 확인하세요.</p>
+<div class="grid">
+  <a href="/yeonmal/library"><b>성탄절·신정 도서관 휴관</b><small>{l.total.toLocaleString()}곳 · 시군구별</small></a>
+  <a href="/yeonmal/waste"><b>연말연시 쓰레기 배출 일정</b><small>시군구별 배출·미수거일</small></a>
+  <a href="/yeonmal/sports"><b>신정 수영장·체육시설 운영</b><small>{s.total.toLocaleString()}곳 · 시군구별</small></a>
+  <a href="/yeonmal/park"><b>국립공원 해맞이 통제·개방</b><small>공원별 공지</small></a>
+</div>
+<h2>전국 정기 휴관 표기 집계</h2>
+<div class="card table-wrap"><table>
+<tr><th>날짜</th><th>도서관 휴관 표기</th><th>수영장·체육시설 휴관 표기</th></tr>
+{YDATES.map((y) => <tr><td>{y.short} {y.tag}</td><td>{l.c[y.d].closed.toLocaleString()} / {l.total.toLocaleString()}곳{l.c[y.d].unk ? ` (판정 불가 ${l.c[y.d].unk.toLocaleString()})` : ''}</td><td>{s.c[y.d].closed.toLocaleString()} / {s.total.toLocaleString()}곳{s.c[y.d].unk ? ` (판정 불가 ${s.c[y.d].unk.toLocaleString()})` : ''}</td></tr>)}
+</table></div>
+<p class="muted">‘휴관 표기’는 정기 휴관일 원문(예: 월요일+공휴일, 1월1일)을 날짜로 계산한 결과입니다. 휴관 표기가 없다고 해서 반드시 연다는 뜻은 아닙니다.</p>
+<h2>자주 묻는 질문</h2>
+{qa.map(([q, a]) => <section class="card"><h3 style="margin-top:0">{q}</h3><p>{a}</p></section>)}
+<p class="src">공식 확인처: <a href="https://www.data.go.kr/" rel="noopener" target="_blank">공공데이터포털</a> · <a href="https://www.knps.or.kr/" rel="noopener" target="_blank">국립공원공단</a></p>
+</Base>

@@ -22,6 +22,8 @@ const ld = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_N
 <p class="muted">공식 기관이 공개한 자료만 모아 보여 줍니다. 원문 링크와 마지막 확인 시각을 항상 함께 표시합니다. 마지막 자동 수집: {fmtKst(last?.t)}</p>
 <form class="search" method="get" action="/"><input name="q" value={q} placeholder="시설명 또는 지역 (예: 강남 도서관, 수영장)" aria-label="검색" /><button>검색</button></form>
 {q && <section><h2>‘{q}’ 검색 결과 {found.length}건</h2>{found.length ? <FacList rows={found} showCat={true} /> : <p>검색 결과가 없습니다. 지역명이나 시설명 일부만 입력해 보세요.</p>}</section>}
+<section class="card"><h2 style="margin-top:0">연말연시 휴관 확인 (12/24~25 성탄절 · 12/31~1/1 신정)</h2>
+<p><a href="/yeonmal/library">성탄절·신정 도서관 휴관</a> · <a href="/yeonmal/waste">연말연시 쓰레기 배출 일정</a> · <a href="/yeonmal/sports">신정 수영장·체육시설 운영</a> · <a href="/yeonmal/park">국립공원 해맞이 통제·개방</a></p></section>
 <h2>무엇을 확인할까요?</h2>
 <div class="grid">
   <a href="/library"><b>공공도서관</b><small>{cnt.library || 0}곳</small></a>

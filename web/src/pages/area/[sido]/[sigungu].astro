@@ -17,5 +17,6 @@ for (const r of rows) (by[r.cat] ||= []).push(r);
 <p class="crumb"><a href="/">홈</a> › <a href={`/area/${sido}`}>{name}</a> › {sgu}</p>
 <h1>{name} {sgu} 공공시설 휴관·배출 안내</h1>
 {w.length > 0 && <p><a href={`/waste/${sido}/${encodeURIComponent(sgu)}`}><b>{sgu} 쓰레기·음식물·재활용 배출 요일 보기</b></a></p>}
+<p><a href={`/yeonmal/library/${sido}/${encodeURIComponent(sgu)}`}>성탄절·신정 도서관 휴관</a> · <a href={`/yeonmal/sports/${sido}/${encodeURIComponent(sgu)}`}>신정 수영장·체육시설 운영</a> · <a href={`/yeonmal/waste/${sido}/${encodeURIComponent(sgu)}`}>연말연시 쓰레기 배출</a></p>
 {Object.entries(by).map(([c, list]) => <section><h2>{CATS[c]?.label} ({list.length})</h2><FacList rows={list} /></section>)}
 </Base>
