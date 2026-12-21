@@ -5,14 +5,15 @@ import { all, one } from '../lib/db';
 import { SITE, SITE_NAME, CATS, SIDO_LIST, fmtKst, sidoShort } from '../lib/util';
 const db = Astro.locals.runtime.env.DB;
 const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 40);
-let found: any[] = [];
-if (q) found = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.name LIKE ? OR f.sigungu LIKE ? OR f.address LIKE ? ORDER BY f.cat, f.name LIMIT 40`, `%${q}%`, `%${q}%`, `%${q}%`);
-const counts = await all(db, 'SELECT cat, COUNT(*) n FROM facilities GROUP BY cat');
-const wasteN = await one(db, 'SELECT COUNT(DISTINCT sido_en||sigungu) n FROM waste');
+const [found, counts, wasteN, partial, changes, last] = await Promise.all([
+  q ? all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.name LIKE ? OR f.sigungu LIKE ? OR f.address LIKE ? ORDER BY f.cat, f.name LIMIT 40`, `%${q}%`, `%${q}%`, `%${q}%`) : Promise.resolve([] as any[]),
+  all(db, 'SELECT cat, COUNT(*) n FROM facilities GROUP BY cat'),
+  one(db, 'SELECT COUNT(DISTINCT sido_en||sigungu) n FROM waste'),
+  all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f JOIN status s ON s.facility_id=f.id WHERE f.cat='park' AND s.state!='정상' ORDER BY f.name`),
+  all(db, `SELECT c.*, f.name, f.cat, f.sido_en, f.id fid FROM changes c JOIN facilities f ON f.id=c.facility_id WHERE c.kind!='최초수집' ORDER BY c.ts DESC LIMIT 10`),
+  one(db, `SELECT MAX(ts) t FROM runs WHERE ok=1`),
+]);
 const cnt: any = Object.fromEntries(counts.map((c: any) => [c.cat, c.n]));
-const partial = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f JOIN status s ON s.facility_id=f.id WHERE f.cat='park' AND s.state!='정상' ORDER BY f.name`);
-const changes = await all(db, `SELECT c.*, f.name, f.cat, f.sido_en, f.id fid FROM changes c JOIN facilities f ON f.id=c.facility_id WHERE c.kind!='최초수집' ORDER BY c.ts DESC LIMIT 10`);
-const last = await one(db, `SELECT MAX(ts) t FROM runs WHERE ok=1`);
 import { facPath } from '../lib/util';
 const ld = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE, inLanguage: 'ko', potentialAction: { '@type': 'SearchAction', target: SITE + '/?q={q}', 'query-input': 'required name=q' } }];
 ---
