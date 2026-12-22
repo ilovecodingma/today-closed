@@ -92,8 +92,10 @@ def run(job, fn):
         return 0
     except Exception as e:
         print(job, 'FAIL', e)
-        try: post('run', job=job, ok=False, count=0, detail=str(e))
-        except Exception: pass
+        # SOFT_FAIL: 보조 수집(해외 러너)의 접속 실패는 실행 기록에 실패로 남기지 않는다. 주 수집은 국내 PC, 장기 미갱신은 daily.py 가 잡는다.
+        if not os.environ.get('SOFT_FAIL'):
+            try: post('run', job=job, ok=False, count=0, detail=str(e))
+            except Exception: pass
         return 1
 
 def job_facilities():
