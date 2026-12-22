@@ -1,5 +1,6 @@
 // 연말연시(성탄절·신정) 페이지용 계산: 기존 D1 데이터(정기 휴관일 원문·공휴일 운영시간·배출 요일/미수거일)에서 사실로 계산 가능한 것만.
-import { parseRule, closedOn, isHoliday, SITE } from './util';
+import { parseRule, closedOn, isHoliday, SITE, SIDO_LIST } from './util';
+import { all } from './db';
 
 export const YDATES = [
   { d: '2026-12-24', short: '12/24(목)', tag: '성탄절 전날' },
@@ -97,4 +98,39 @@ export const TOPICS: Record<string, { label: string; cats: string[]; noun: strin
   sports: { label: '수영장·체육시설', cats: ['pool', 'sports'], noun: '수영장·체육시설', h: '신정·성탄절 수영장·체육시설 운영' },
   waste: { label: '쓰레기 배출', cats: [], noun: '쓰레기 배출', h: '연말연시 쓰레기 배출 일정' },
 };
+
+// 연말 페이지 데이터 불러오기. 라우트(페이지) 쪽에서 먼저 불러 404 상태를 정한다.
+// 컴포넌트 안에서 DB 조회(await) 뒤에 상태를 바꾸면 응답이 이미 200 으로 시작돼, 없는 시군구가 「찾을 수 없음」 본문 + 200 으로 나갔다.
+export async function loadYeonmal(db: any, topic: string | undefined, rest: string | undefined) {
+  const T = TOPICS[topic || ''];
+  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+  const segs = (rest || '').split('/').filter(Boolean).map(dec);
+  const isW = topic === 'waste';
+  const inCats = (T?.cats || []).map(() => '?').join(',');
+  let nf = !T || segs.length > 2;
+  let level = 0, sido = '', sg = '';
+  let sidoRows: any[] = [], items: any[] = [];
+  if (nf) {
+    // 없는 주제·너무 깊은 경로
+  } else if (segs.length === 0) {
+    sidoRows = await cached('ym-' + topic, 3600, () => isW
+      ? all(db, 'SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM waste GROUP BY sido_en')
+      : all(db, `SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM facilities WHERE cat IN (${inCats}) AND (close_rule!='' OR hours!='') GROUP BY sido_en`, ...T.cats));
+  } else {
+    sido = segs[0];
+    if (!SIDO_LIST.find((s) => s.en === sido)) nf = true;
+    else if (segs.length === 1) {
+      level = 1;
+      items = isW ? await all(db, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido)
+        : await all(db, `SELECT * FROM facilities WHERE cat IN (${inCats}) AND sido_en=? AND (close_rule!='' OR hours!='') ORDER BY sigungu, name`, ...T.cats, sido);
+    } else {
+      level = 2; sg = segs[1];
+      items = isW ? await all(db, 'SELECT * FROM waste WHERE sido_en=? AND sigungu=? ORDER BY zone, zone_area', sido, sg)
+        : await all(db, `SELECT * FROM facilities WHERE cat IN (${inCats}) AND sido_en=? AND sigungu=? AND (close_rule!='' OR hours!='') ORDER BY cat, name`, ...T.cats, sido, sg);
+    }
+    if (!nf && !items.length) nf = true;
+  }
+  return { nf, level, sido, sg, sidoRows, items };
+}
+export type YeonmalData = Awaited<ReturnType<typeof loadYeonmal>>;
 export { SITE, isHoliday };
