@@ -17,7 +17,9 @@ jobs:
       - name: 수집 (실패 시 최대 3회 재시도)
         working-directory: collect
         run: |
-          for job in "facilities.py facilities waste" "parks.py"; do
+          # data.go.kr 은 해외(GitHub) 러너에서 타임아웃이 잦다 → 시설·배출은 국내 PC 작업(TodayClosed_Collect)이 주 수집, 여기선 1회 시도만
+          timeout 300 python -X utf8 facilities.py facilities waste || echo "::warning::data.go.kr 접속 실패(해외 러너) — 로컬 PC 수집에 맡김"
+          for job in "parks.py"; do
             ok=0
             for i in 1 2 3; do
               if python -X utf8 $job; then ok=1; break; fi

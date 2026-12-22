@@ -9,3 +9,5 @@ scratch/
 __pycache__/
 *.pyc
 .env
+
+tools/local_collect.log
