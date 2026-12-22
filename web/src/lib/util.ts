@@ -227,5 +227,7 @@ export function safeEq(a: string, b: string) {
 }
 export function facPath(f: { cat: string; sido_en: string; id: string; name: string }) {
   if (f.cat === 'park') return `/park/${encodeURIComponent(f.name.replace(/국립공원$/, ''))}`;
-  return `/${f.cat}/${f.sido_en}/${f.id}-${encodeURIComponent(f.name.replace(/[\s/\\?#%]+/g, '-'))}`;
+  // 이름의 + , : & = ; @ $ 는 encodeURIComponent 가 %2B 같은 예약 문자 이스케이프로 바꾸는데, 한글 이스케이프와 함께 있으면
+  // Astro 가 「이중 인코딩」으로 보고 404 를 낸다(decodeURI 뒤에도 %XX 가 남기 때문). 그래서 이 문자들도 '-' 로 바꾼다.
+  return `/${f.cat}/${f.sido_en}/${f.id}-${encodeURIComponent(f.name.replace(/[\s/\\?#%+,:&=;@$]+/g, '-'))}`;
 }
