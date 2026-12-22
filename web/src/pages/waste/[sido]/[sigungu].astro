@@ -8,7 +8,7 @@ const db = Astro.locals.runtime.env.DB;
 const rows = await all(db, 'SELECT * FROM waste WHERE sido_en=? AND sigungu=? ORDER BY zone, zone_area', sido, sgu);
 if (!rows.length) return new Response('Not found', { status: 404 });
 const name = sidoShort(sido!);
-const chk: any = await (await import('../../../lib/db')).one(db, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='waste'");
+const chk: any = await (await import('../../../lib/db')).oneC(db, 600, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='waste'");
 const last0 = rows.map((r: any) => r.last_seen).sort().pop();
 const last = chk?.t && chk.t > last0 ? chk.t : last0;
 const first = JSON.parse(rows[0].data);

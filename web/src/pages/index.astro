@@ -1,17 +1,17 @@
 ---
 import Base from '../layouts/Base.astro';
 import FacList from '../components/FacList.astro';
-import { all, one } from '../lib/db';
+import { all, allC, oneC } from '../lib/db';
 import { SITE, SITE_NAME, CATS, SIDO_LIST, fmtKst, sidoShort } from '../lib/util';
 const db = Astro.locals.runtime.env.DB;
 const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 40);
 const [found, counts, wasteN, partial, changes, last] = await Promise.all([
   q ? all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.name LIKE ? OR f.sigungu LIKE ? OR f.address LIKE ? ORDER BY f.cat, f.name LIMIT 40`, `%${q}%`, `%${q}%`, `%${q}%`) : Promise.resolve([] as any[]),
-  all(db, 'SELECT cat, COUNT(*) n FROM facilities GROUP BY cat'),
-  one(db, 'SELECT COUNT(DISTINCT sido_en||sigungu) n FROM waste'),
-  all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f JOIN status s ON s.facility_id=f.id WHERE f.cat='park' AND s.state!='정상' ORDER BY f.name`),
-  all(db, `SELECT c.*, f.name, f.cat, f.sido_en, f.id fid FROM changes c JOIN facilities f ON f.id=c.facility_id WHERE c.kind!='최초수집' ORDER BY c.ts DESC LIMIT 10`),
-  one(db, `SELECT MAX(ts) t FROM runs WHERE ok=1`),
+  allC(db, 1800, 'SELECT cat, COUNT(*) n FROM facilities GROUP BY cat'),
+  oneC(db, 3600, 'SELECT COUNT(DISTINCT sido_en||sigungu) n FROM waste'),
+  allC(db, 600, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f JOIN status s ON s.facility_id=f.id WHERE f.cat='park' AND s.state!='정상' ORDER BY f.name`),
+  allC(db, 600, `SELECT c.*, f.name, f.cat, f.sido_en, f.id fid FROM changes c JOIN facilities f ON f.id=c.facility_id WHERE c.kind!='최초수집' ORDER BY c.ts DESC LIMIT 10`),
+  oneC(db, 600, `SELECT MAX(ts) t FROM runs WHERE ok=1`),
 ]);
 const cnt: any = Object.fromEntries(counts.map((c: any) => [c.cat, c.n]));
 import { facPath } from '../lib/util';

@@ -1,12 +1,12 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { all } from '../../lib/db';
+import { allC } from '../../lib/db';
 import { CATS, SIDO_LIST, SITE } from '../../lib/util';
 const { cat } = Astro.params;
 if (!cat || !['library', 'pool', 'sports'].includes(cat)) return new Response('Not found', { status: 404 });
 const db = Astro.locals.runtime.env.DB;
 const c = CATS[cat];
-const rows = await all(db, 'SELECT sido_en, COUNT(*) n FROM facilities WHERE cat=? GROUP BY sido_en', cat);
+const rows = await allC(db, 3600, 'SELECT sido_en, COUNT(*) n FROM facilities WHERE cat=? GROUP BY sido_en', cat);
 const m: any = Object.fromEntries(rows.map((r: any) => [r.sido_en, r.n]));
 const total = rows.reduce((a: number, r: any) => a + r.n, 0);
 ---

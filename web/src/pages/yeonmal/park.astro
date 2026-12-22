@@ -1,6 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { all } from '../../lib/db';
+import { all, allC } from '../../lib/db';
 import { FAQ } from '../../lib/yeonmal';
 import { facPath, fmtKst } from '../../lib/util';
 const db = Astro.locals.runtime.env.DB;
@@ -9,7 +9,7 @@ const since = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
 const notes = await all(db, `SELECT n.*, f.name FROM notices n JOIN facilities f ON f.id=n.facility_id WHERE n.date>=? ORDER BY n.date DESC LIMIT 80`, since);
 const sunrise = notes.filter((n: any) => /해맞이|일출|신년|새해|연말|연시|송년/.test(n.title));
 const partial = parks.filter((p: any) => p.st_state && p.st_state !== '정상');
-const chk: any = await all(db, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='parks'");
+const chk: any = await allC(db, 600, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='parks'");
 const qa: [string, string][] = [
   ['연말연시 국립공원 해맞이 탐방로는 열려 있나요?', sunrise.length ? `국립공원공단 공지 중 해맞이·연말연시 관련 ${sunrise.length}건이 확인되었습니다. 아래 목록의 공지 원문을 확인하세요.` : `현재 이 서비스가 확인한 국립공원공단 공지에는 해맞이·연말연시 전용 통제 공지가 없습니다. 일부 통제 중인 공원은 ${partial.length}곳이며, 해맞이 당일 기상특보·결빙에 따른 통제는 공단 공지로 확인해야 합니다.`],
   ['국립공원 탐방로 통제는 어디서 확인하나요?', '국립공원공단 누리집의 공원별 실시간 통제정보와 공지사항이 공식 출처입니다. 이 페이지는 해당 공지를 6시간마다 수집해 보여 줍니다.'],

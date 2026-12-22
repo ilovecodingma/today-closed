@@ -1,6 +1,6 @@
 // 연말연시(성탄절·신정) 페이지용 계산: 기존 D1 데이터(정기 휴관일 원문·공휴일 운영시간·배출 요일/미수거일)에서 사실로 계산 가능한 것만.
 import { parseRule, closedOn, isHoliday, SITE, SIDO_LIST } from './util';
-import { all } from './db';
+import { all, allC } from './db';
 
 export const YDATES = [
   { d: '2026-12-24', short: '12/24(목)', tag: '성탄절 전날' },
@@ -114,14 +114,14 @@ export async function loadYeonmal(db: any, topic: string | undefined, rest: stri
     // 없는 주제·너무 깊은 경로
   } else if (segs.length === 0) {
     sidoRows = await cached('ym-' + topic, 3600, () => isW
-      ? all(db, 'SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM waste GROUP BY sido_en')
-      : all(db, `SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM facilities WHERE cat IN (${inCats}) AND (close_rule!='' OR hours!='') GROUP BY sido_en`, ...T.cats));
+      ? allC(db, 3600, 'SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM waste GROUP BY sido_en')
+      : allC(db, 3600, `SELECT sido_en, COUNT(DISTINCT sigungu) g, COUNT(*) n FROM facilities WHERE cat IN (${inCats}) AND (close_rule!='' OR hours!='') GROUP BY sido_en`, ...T.cats));
   } else {
     sido = segs[0];
     if (!SIDO_LIST.find((s) => s.en === sido)) nf = true;
     else if (segs.length === 1) {
       level = 1;
-      items = isW ? await all(db, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido)
+      items = isW ? await allC(db, 3600, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido)
         : await all(db, `SELECT * FROM facilities WHERE cat IN (${inCats}) AND sido_en=? AND (close_rule!='' OR hours!='') ORDER BY sigungu, name`, ...T.cats, sido);
     } else {
       level = 2; sg = segs[1];

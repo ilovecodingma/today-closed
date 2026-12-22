@@ -1,11 +1,11 @@
 ---
 import Base from '../../../layouts/Base.astro';
-import { all } from '../../../lib/db';
+import { allC } from '../../../lib/db';
 import { CATS, sidoShort } from '../../../lib/util';
 const { sido } = Astro.params;
 const db = Astro.locals.runtime.env.DB;
-const sg = await all(db, `SELECT sigungu, COUNT(*) n FROM facilities WHERE sido_en=? AND sigungu!='' GROUP BY sigungu ORDER BY sigungu`, sido);
-const w = await all(db, `SELECT DISTINCT sigungu FROM waste WHERE sido_en=?`, sido);
+const sg = await allC(db, 3600, `SELECT sigungu, COUNT(*) n FROM facilities WHERE sido_en=? AND sigungu!='' GROUP BY sigungu ORDER BY sigungu`, sido);
+const w = await allC(db, 3600, `SELECT DISTINCT sigungu FROM waste WHERE sido_en=?`, sido);
 if (!sg.length && !w.length) return new Response('Not found', { status: 404 });
 const names = [...new Set([...sg.map((x: any) => x.sigungu), ...w.map((x: any) => x.sigungu)])].sort();
 const name = sidoShort(sido!);

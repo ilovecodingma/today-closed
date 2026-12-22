@@ -1,7 +1,7 @@
 ---
 import Base from '../../../layouts/Base.astro';
 import FacList from '../../../components/FacList.astro';
-import { all, one } from '../../../lib/db';
+import { all, one, allC, oneC } from '../../../lib/db';
 import { CATS, SITE, facPath, facilityView, parseRule, nextClosures, dayLabel, fmtKst, kstNow, ymd, esc, sidoShort, holidayKnown } from '../../../lib/util';
 const { cat, sido, slug } = Astro.params;
 if (!cat || !['library', 'pool', 'sports'].includes(cat)) return new Response('Not found', { status: 404 });
@@ -13,8 +13,15 @@ const canon = facPath(f);
 if (decodeURIComponent(Astro.url.pathname) !== decodeURIComponent(canon)) return Astro.redirect(canon, 301);
 const st: any = await one(db, 'SELECT * FROM status WHERE facility_id=?', f.id);
 const hist = await all(db, 'SELECT * FROM changes WHERE facility_id=? ORDER BY ts DESC LIMIT 15', f.id);
-const near = await all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.cat=? AND f.id!=? AND f.sido_en=? ORDER BY (CASE WHEN f.sigungu=? THEN 0 ELSE 1 END), ((f.lat-?)*(f.lat-?)+(f.lon-?)*(f.lon-?)*0.64) LIMIT 5`, f.cat, f.id, f.sido_en, f.sigungu, f.lat || 0, f.lat || 0, f.lon || 0, f.lon || 0);
-const chk: any = await one(db, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='facilities'");
+// 주변 시설: 예전에는 쪽을 열 때마다 같은 분류·시도 시설을 전부 읽어 정렬했다(쪽당 수백 행 → 로봇이 전체를 긁으면 하루 한도 초과).
+// 이제 (분류, 시도) 묶음을 6시간에 한 번만 읽어 두고, 같은 시군구 우선·가까운 순 5곳은 여기서 고른다.
+const pool = await allC(db, 21600, `SELECT f.id, f.cat, f.name, f.sido, f.sido_en, f.sigungu, f.lat, f.lon, f.close_rule, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.cat=? AND f.sido_en=?`, f.cat, f.sido_en);
+const dist = (x: any) => (x.lat && x.lon && f.lat && f.lon ? (x.lat - f.lat) ** 2 + (x.lon - f.lon) ** 2 * 0.64 : 9e9);
+const near = pool.filter((x: any) => x.id !== f.id)
+  .map((x: any) => ({ x, g: x.sigungu === f.sigungu ? 0 : 1, d: dist(x) }))
+  .sort((a: any, b: any) => a.g - b.g || a.d - b.d || (a.x.name < b.x.name ? -1 : 1))
+  .slice(0, 5).map((r: any) => r.x);
+const chk: any = await oneC(db, 600, "SELECT MAX(ts) t FROM runs WHERE ok=1 AND job='facilities'");
 const seenAt = chk?.t && chk.t > (f.last_seen || '') ? chk.t : f.last_seen;
 const today = ymd(kstNow());
 const v = facilityView(f, st, today);

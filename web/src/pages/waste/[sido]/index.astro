@@ -1,10 +1,10 @@
 ---
 import Base from '../../../layouts/Base.astro';
-import { all } from '../../../lib/db';
+import { allC } from '../../../lib/db';
 import { sidoShort } from '../../../lib/util';
 const { sido } = Astro.params;
 const db = Astro.locals.runtime.env.DB;
-const rows = await all(db, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido);
+const rows = await allC(db, 3600, 'SELECT sigungu, COUNT(*) n FROM waste WHERE sido_en=? GROUP BY sigungu ORDER BY sigungu', sido);
 if (!rows.length) return new Response('Not found', { status: 404 });
 const name = sidoShort(sido!);
 ---

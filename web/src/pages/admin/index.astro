@@ -16,7 +16,7 @@ if (ok) {
   D.aiRef = await all(db, `SELECT ref_name, COUNT(*) n, COUNT(DISTINCT visitor) v FROM hits WHERE ref_kind='ai' AND klass='human' AND day>=? GROUP BY ref_name ORDER BY n DESC`, since(29));
   D.aiPaths = await all(db, `SELECT path, ref_name, COUNT(*) n, MAX(ts) t FROM hits WHERE ref_kind='ai' AND klass='human' AND day>=? GROUP BY path, ref_name ORDER BY n DESC LIMIT 15`, since(29));
   D.searchRef = await all(db, `SELECT ref_name, COUNT(*) n FROM hits WHERE ref_kind='search' AND klass='human' AND day>=? GROUP BY ref_name ORDER BY n DESC`, since(29));
-  D.bots = await all(db, `SELECT klass, bot, COUNT(*) n, COUNT(DISTINCT day) days, MAX(ts) t FROM hits WHERE klass IN ('ai_bot','search_bot') AND day>=? GROUP BY klass, bot ORDER BY klass, n DESC`, since(6));
+  D.bots = await all(db, `SELECT klass, bot, COUNT(*) n, COUNT(DISTINCT day) days, MAX(ts) t FROM hits WHERE klass IN ('ai_bot','search_bot','other_bot') AND day>=? GROUP BY klass, bot ORDER BY klass, n DESC`, since(6));
   D.queries = await all(db, `SELECT key, SUM(clicks) c, SUM(impressions) i, AVG(position) p FROM gsc WHERE kind='query' AND day>=? GROUP BY key ORDER BY i DESC LIMIT 15`, since(27));
   const paths = await all(db, `SELECT path, COUNT(*) n FROM hits WHERE klass='human' AND day>=? GROUP BY path ORDER BY n DESC LIMIT 600`, since(13));
   const reg: Record<string, number> = {};

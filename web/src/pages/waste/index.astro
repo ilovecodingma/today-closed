@@ -1,9 +1,9 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { all } from '../../lib/db';
+import { allC } from '../../lib/db';
 import { SIDO_LIST } from '../../lib/util';
 const db = Astro.locals.runtime.env.DB;
-const rows = await all(db, 'SELECT sido_en, COUNT(DISTINCT sigungu) n FROM waste GROUP BY sido_en');
+const rows = await allC(db, 3600, 'SELECT sido_en, COUNT(DISTINCT sigungu) n FROM waste GROUP BY sido_en');
 const m: any = Object.fromEntries(rows.map((r: any) => [r.sido_en, r.n]));
 const total = rows.reduce((a: number, r: any) => a + r.n, 0);
 ---

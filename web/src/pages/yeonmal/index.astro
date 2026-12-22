@@ -1,13 +1,13 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { all } from '../../lib/db';
+import { allC } from '../../lib/db';
 import { SITE } from '../../lib/util';
 import { YDATES, FAQ, TOPICS, countStates, cached } from '../../lib/yeonmal';
 const db = Astro.locals.runtime.env.DB;
 const st = await cached('ym-hub', 3600, async () => {
   const out: any = {};
   for (const k of ['library', 'sports']) {
-    const rows = await all(db, `SELECT close_rule, COUNT(*) n FROM facilities WHERE cat IN (${TOPICS[k].cats.map(() => '?').join(',')}) GROUP BY close_rule`, ...TOPICS[k].cats);
+    const rows = await allC(db, 3600, `SELECT close_rule, COUNT(*) n FROM facilities WHERE cat IN (${TOPICS[k].cats.map(() => '?').join(',')}) GROUP BY close_rule`, ...TOPICS[k].cats);
     const exp: any[] = []; for (const r of rows) for (let i = 0; i < r.n; i++) exp.push({ close_rule: r.close_rule });
     out[k] = { total: exp.length, c: countStates(exp) };
   }

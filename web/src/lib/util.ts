@@ -177,11 +177,19 @@ const SEARCH_REFS: [RegExp, string][] = [
   [/google\./, 'Google'], [/naver\.com/, 'Naver'], [/bing\.com/, 'Bing'], [/daum\.net|kakao\.com/, 'Daum/Kakao'], [/duckduckgo\.com/, 'DuckDuckGo'],
   [/yahoo\./, 'Yahoo'], [/baidu\.com/, 'Baidu'], [/yandex\./, 'Yandex'],
 ];
+// 목록에 없는 로봇의 이름을 UA 에서 뽑는다. 예: 'Mozilla/5.0 (compatible; SeznamBot/4.0; …)' → 'SeznamBot'
+export function botName(ua: string): string {
+  const m = ua.match(/([A-Za-z][\w.-]*(?:bot|crawler|spider|scrape)[\w.-]*)/i) || ua.match(/(curl|python[\w-]*|go-http-client|wget|headless\w*|axios|node-fetch|okhttp|java)/i);
+  return (m ? m[1] : ua.split(/[\/\s(;]/)[0] || '').slice(0, 40);
+}
 export function classify(ua: string, ref: string, url: string) {
   let klass = 'human', bot = '';
   for (const [re, n] of AI_BOTS) if (re.test(ua)) { klass = 'ai_bot'; bot = n; break; }
   if (klass === 'human') for (const [re, n] of SEARCH_BOTS) if (re.test(ua)) { klass = 'search_bot'; bot = n; break; }
-  if (klass === 'human' && /bot|crawler|spider|scrape|curl|python|go-http|wget|headless|monitor|uptime|axios|node-fetch|okhttp|java\//i.test(ua)) klass = 'other_bot';
+  if (klass === 'human' && /bot|crawler|spider|scrape|curl|python|go-http|wget|headless|monitor|uptime|axios|node-fetch|okhttp|java\//i.test(ua)) {
+    klass = 'other_bot';
+    bot = botName(ua);
+  }
   let ref_kind = 'direct', ref_host = '', ref_name = '';
   if (ref) {
     try {
