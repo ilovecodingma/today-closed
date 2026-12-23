@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { safeEq, sidoEn } from '../../lib/util';
+import { closuresOp } from '../../lib/closures';
 
 export const prerender = false;
 const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -131,6 +132,13 @@ const handle: APIRoute = async ({ request, locals }) => {
     await db.prepare('INSERT OR REPLACE INTO kv(k,v,ts) VALUES(?,?,?)').bind(body.k, body.v, now).run();
   } else if (body.op === 'prune') {
     await db.prepare(`DELETE FROM hits WHERE day < date('now','-400 day')`).run();
+    // 끝난 지 오래된 임시 휴관 공지(색인 ix_cl_end 범위만 읽음). 표가 없는 환경에서도 점검 작업이 멈추지 않게 한다.
+    try { await db.prepare(`DELETE FROM closures WHERE end_date < date('now','-400 day')`).run(); } catch { /* */ }
+  } else if (typeof body.op === 'string' && body.op.startsWith('closures')) {
+    // 임시 휴관 공지(NoticeLens 판독): closures | closures_withdraw | closures_sync | closures_stats
+    if (!['closures', 'closures_withdraw', 'closures_sync', 'closures_stats'].includes(body.op)) return json({ error: 'unknown op' }, 400);
+    stats = { ...stats, ...(await closuresOp(db, body, now)) };
+    if (stats.error) return json({ ok: false, ...stats }, 400);
   } else return json({ error: 'unknown op' }, 400);
   return json({ ok: true, ...stats });
 };

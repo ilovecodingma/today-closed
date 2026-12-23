@@ -30,6 +30,7 @@ if (ok) {
   D.reports = await all(db, `SELECT * FROM reports ORDER BY id DESC LIMIT 10`);
   D.cnt = await one(db, `SELECT (SELECT COUNT(*) FROM reports) r, (SELECT COUNT(*) FROM subscriptions) s, (SELECT COUNT(*) FROM inquiries) q, (SELECT COUNT(*) FROM hits) h, (SELECT COUNT(*) FROM facilities) f, (SELECT COUNT(*) FROM changes) c`);
   D.inq = await all(db, `SELECT kind, org, ts, substr(message,1,80) m FROM inquiries ORDER BY id DESC LIMIT 5`);
+  try { D.cl = await all(db, `SELECT status, COUNT(*) n, SUM(facility_id!='') linked, SUM(end_date>=?) live, MAX(received_at) t FROM closures GROUP BY status`, since(0)); } catch { D.cl = []; }
 }
 const max = (a: any[], k: string) => Math.max(1, ...a.map((x) => x[k] || 0));
 ---
@@ -48,6 +49,7 @@ const max = (a: any[], k: string) => Math.max(1, ...a.map((x) => x[k] || 0));
 <div class="c"><h2>인기 검색어 (GSC)</h2>{D.queries.length ? <table><tr><th>검색어</th><th>노출</th><th>클릭</th><th>평균순위</th></tr>{D.queries.map((d: any) => <tr><td>{d.key}</td><td>{d.i}</td><td>{d.c}</td><td>{Number(d.p).toFixed(1)}</td></tr>)}</table> : <p class="m">데이터 없음</p>}</div>
 <div class="c"><h2>지역별 수요 (경로 조회수, 14일)</h2>{D.regions.length ? <table>{D.regions.map((r: any) => <tr><td>{sidoShort(r[0])}</td><td>{r[1]}</td></tr>)}</table> : <p class="m">데이터 없음</p>}</div>
 <div class="c"><h2>수집 성공률 (최근 7일)</h2><table><tr><th>작업</th><th>실행</th><th>성공</th><th>마지막</th></tr>{D.runs.map((r: any) => <tr><td>{r.job}</td><td>{r.n}</td><td>{r.ok} ({Math.round((r.ok / r.n) * 100)}%)</td><td>{fmtKst(r.t)}</td></tr>)}</table>{D.lastFail.length > 0 && <><h2 style="margin-top:12px">최근 실패</h2><table>{D.lastFail.map((r: any) => <tr><td>{fmtKst(r.ts)}</td><td>{r.job}</td><td>{r.detail}</td></tr>)}</table></>}</div>
+<div class="c"><h2>임시 휴관 공지 (공지 판독)</h2>{D.cl.length ? <table><tr><th>상태</th><th>건수</th><th>시설 연결</th><th>지금·예정</th><th>마지막 수신</th></tr>{D.cl.map((r: any) => <tr><td>{r.status === 'published' ? '게시' : '철회'}</td><td>{r.n}</td><td>{r.linked}</td><td>{r.live}</td><td>{fmtKst(r.t)}</td></tr>)}</table> : <p class="m">받은 공지 없음</p>}</div>
 <div class="c"><h2>갱신 지연</h2><table><tr><th>분류</th><th>건수</th><th>가장 오래된 확인</th><th>48시간 초과</th></tr>{D.fresh.map((r: any) => <tr><td>{CATS[r.cat]?.label}</td><td>{r.n}</td><td>{fmtKst(r.oldest)}</td><td>{r.stale}</td></tr>)}<tr><td>쓰레기 배출</td><td>{D.waste.n} ({D.waste.sg}개 시군구)</td><td>{fmtKst(D.waste.oldest)}</td><td></td></tr></table></div>
 <div class="c"><h2>신규 수집 대상·시장 추천 (주간)</h2>{D.rec ? <pre style="white-space:pre-wrap;margin:0">{D.rec.v}</pre> : <p class="m">아직 생성되지 않음 (주간 분석 작업이 채웁니다).</p>}</div>
 <div class="c"><h2>운영 비용</h2><p><b>0원</b> — Cloudflare Workers/D1 무료 플랜, GitHub Actions(공개 저장소) 무료, 도메인 workers.dev 무료. 유료 전환 작업 없음.</p><p class="m">D1 일일 무료 한도: 쓰기 10만 행·읽기 500만 행. 현재 접속 로그 누적 {D.cnt.h}행.</p></div>

@@ -42,6 +42,10 @@ export async function cached<T>(db: any, ttlSec: number, key: string, build: () 
   } catch { /* 캐시 쓰기 실패는 무시 */ }
   return v;
 }
+/** 이 아이솔레이트의 메모리 캐시에서 키 하나를 지운다(자료를 고친 직후). kv 쪽 행은 부르는 곳에서 지운다. */
+export function uncache(key: string) {
+  MEM.delete(key);
+}
 /** all() 과 같되 결과를 ttlSec 초 동안 다시 쓴다. 돌려받은 배열은 고치지 말 것(여러 요청이 같이 씀). */
 export async function allC<T = any>(db: any, ttlSec: number, sql: string, ...args: any[]): Promise<T[]> {
   return cached(db, ttlSec, await keyOf(sql, args), () => all<T>(db, sql, ...args));

@@ -1,0 +1,43 @@
+---
+// 임시 휴관 공지 모음: 지금 휴관 중 · 휴관 예정, 지역별. 자료는 10분 캐시 하나(lib/closures 의 currentClosures)에서 온다.
+import Base from '../layouts/Base.astro';
+import ClosureList from '../components/ClosureList.astro';
+import { currentClosures } from '../lib/closures';
+import { SIDO_LIST, fmtKst, kstNow, sidoShort, ymd } from '../lib/util';
+const db = Astro.locals.runtime.env.DB;
+const today = ymd(kstNow());
+const rows = await currentClosures(db, today);
+const now = rows.filter((r) => r.start_date <= today);
+const soon = rows.filter((r) => r.start_date > today);
+const regionOf = (r: any) => r.f_sido_en || r.sido_en || 'etc';
+const order = [...SIDO_LIST.map((s) => s.en), 'etc'];
+const groups = (list: any[]) => {
+  const g = new Map<string, any[]>();
+  for (const r of list) { const k = order.includes(regionOf(r)) ? regionOf(r) : 'etc'; (g.get(k) || g.set(k, []).get(k)!).push(r); }
+  return order.filter((k) => g.has(k)).map((k) => [k, g.get(k)!] as [string, any[]]);
+};
+const name = (en: string) => (en === 'etc' ? '지역 미분류' : sidoShort(en));
+const places = (list: any[]) => new Set(list.map((r) => r.facility_id || `${r.org}|${r.facility_name}`)).size;
+const last = rows.reduce((m, r) => ((r.received_at || '') > m ? r.received_at : m), '');
+const none = rows.length === 0;
+const title = none ? '임시 휴관 공지 모음' : `임시 휴관 공지 모음 (지금 휴관 중 ${places(now)}곳 · 예정 ${soon.length}건)`;
+const desc = none
+  ? '공공도서관·수영장·체육시설의 임시 휴관 공지를 원문 링크와 함께 모아 보여 주는 쪽입니다.'
+  : `공공도서관·수영장·체육시설의 임시 휴관 공지 ${rows.length}건. 지금 휴관 중 ${places(now)}곳, 휴관 예정 ${soon.length}건을 기간·사유·원문 링크와 함께 지역별로 확인하세요.`;
+---
+<Base title={title} desc={desc} path="/imsi" noindex={none} crumbs={[['홈', '/'], ['임시 휴관 공지', '/imsi']]}>
+<p class="crumb"><a href="/">홈</a> › 임시 휴관 공지</p>
+<h1>임시 휴관 공지 모음</h1>
+{none ? (
+  <p>지금 등록된 임시 휴관 공지가 없습니다. 정기 휴관일과 운영시간은 <a href="/library">도서관</a> · <a href="/pool">수영장</a> · <a href="/sports">체육시설</a>에서 확인하세요.</p>
+) : (<>
+<p class="muted">각 기관 게시판에 올라온 휴관 공지를 원문 링크와 함께 모았습니다. 공지 그림·첨부 문서를 기계가 읽고 달력 대조와 교차 확인을 거친 정보이며, 원문이 우선입니다. 마지막으로 받은 때: {fmtKst(last)}</p>
+{(now.length > 0 && soon.length > 0) && <p><a href="#now">지금 휴관 중 {now.length}건</a> · <a href="#soon">휴관 예정 {soon.length}건</a></p>}
+{now.length > 0 && <section id="now"><h2>지금 임시 휴관 중 ({now.length}건)</h2>
+{groups(now).map(([en, list]) => <><h3>{name(en)} ({list.length})</h3><ClosureList rows={list} today={today} /></>)}</section>}
+{soon.length > 0 && <section id="soon"><h2>휴관 예정 ({soon.length}건)</h2>
+{groups(soon).map(([en, list]) => <><h3>{name(en)} ({list.length})</h3><ClosureList rows={list} today={today} /></>)}</section>}
+<h2>이 목록은 이렇게 만듭니다</h2>
+<p>공지에 적힌 날짜를 그대로 옮겨 적고, 요일이 함께 적혀 있으면 달력과 맞는지 계산으로 대조하며, 다른 모델이 같은 공지를 다시 읽은 결과와 맞을 때만 싣습니다. 하나라도 어긋나면 싣지 않습니다. 그래도 잘못 읽을 수 있으니 방문 전에는 원문을 확인하세요. 틀린 내용은 시설 쪽의 ‘오류 신고’나 <a href="/contact">문의</a>로 알려 주시면 확인 후 내립니다.</p>
+</>)}
+</Base>

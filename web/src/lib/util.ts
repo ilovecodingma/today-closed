@@ -138,11 +138,13 @@ export function dayLabel(date: string) {
 // ---------- 상태 ----------
 export type Tone = 'ok' | 'warn' | 'bad' | 'unk';
 export interface View { tone: Tone; label: string; sub: string; official: boolean }
-export function facilityView(f: any, st: any | null, today: string): View {
+/** mark: 임시 휴관 공지(lib/closures 의 markOf)로 정한 오늘 상태. 'soon'(예정)은 오늘 상태를 바꾸지 않는다. */
+export function facilityView(f: any, st: any | null, today: string, mark?: { kind: string; label: string; sub: string } | null): View {
   if (st && st.state && st.state !== '정상') {
     const tone: Tone = /통제|휴관|폐쇄|공사|중단/.test(st.state) ? (/부분|일부/.test(st.state) ? 'warn' : 'bad') : 'warn';
     return { tone, label: st.state, sub: st.reason || '공식 공지 기준', official: true };
   }
+  if (mark && mark.kind !== 'soon') return { tone: mark.kind === 'now' ? 'bad' : 'warn', label: mark.label, sub: mark.sub, official: true };
   if (f.cat === 'park') {
     if (st && st.state === '정상')
       return { tone: 'ok', label: '통제 없음', sub: '국립공원공단 실시간 통제정보 기준 · 개별 탐방로는 원문에서 확인', official: true };
@@ -152,7 +154,7 @@ export function facilityView(f: any, st: any | null, today: string): View {
   const c = closedOn(rule, today);
   if (c === true) return { tone: 'bad', label: '오늘 정기 휴관일', sub: `정기 휴관일: ${rule.text}`, official: true };
   if (c === false)
-    return { tone: 'warn', label: '오늘은 정기 휴관일이 아님', sub: '임시 휴관·공사 여부는 이 데이터에 없습니다. 공식 홈페이지·전화로 확인하세요', official: false };
+    return { tone: 'warn', label: '오늘은 정기 휴관일이 아님', sub: mark ? `${mark.label} 예정입니다(공지 기준). 그 밖의 임시 휴관·공사 여부는 공식 홈페이지·전화로 확인하세요` : '임시 휴관·공사 여부는 이 데이터에 없습니다. 공식 홈페이지·전화로 확인하세요', official: false };
   return { tone: 'unk', label: '확인 필요', sub: rule.text ? `정기 휴관일 표기(${rule.text})를 날짜로 해석하지 못했습니다` : '휴관일 정보가 없습니다', official: false };
 }
 

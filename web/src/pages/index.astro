@@ -2,17 +2,22 @@
 import Base from '../layouts/Base.astro';
 import FacList from '../components/FacList.astro';
 import { all, allC, oneC } from '../lib/db';
-import { SITE, SITE_NAME, CATS, SIDO_LIST, fmtKst, sidoShort } from '../lib/util';
+import { SITE, SITE_NAME, CATS, SIDO_LIST, fmtKst, sidoShort, kstNow, ymd } from '../lib/util';
+import { currentClosures } from '../lib/closures';
 const db = Astro.locals.runtime.env.DB;
 const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 40);
-const [found, counts, wasteN, partial, changes, last] = await Promise.all([
+const today = ymd(kstNow());
+const [found, counts, wasteN, partial, changes, last, cl] = await Promise.all([
   q ? all(db, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f LEFT JOIN status s ON s.facility_id=f.id WHERE f.name LIKE ? OR f.sigungu LIKE ? OR f.address LIKE ? ORDER BY f.cat, f.name LIMIT 40`, `%${q}%`, `%${q}%`, `%${q}%`) : Promise.resolve([] as any[]),
   allC(db, 1800, 'SELECT cat, COUNT(*) n FROM facilities GROUP BY cat'),
   oneC(db, 3600, 'SELECT COUNT(DISTINCT sido_en||sigungu) n FROM waste'),
   allC(db, 600, `SELECT f.*, s.state st_state, s.reason st_reason FROM facilities f JOIN status s ON s.facility_id=f.id WHERE f.cat='park' AND s.state!='정상' ORDER BY f.name`),
   allC(db, 600, `SELECT c.*, f.name, f.cat, f.sido_en, f.id fid FROM changes c JOIN facilities f ON f.id=c.facility_id WHERE c.kind!='최초수집' ORDER BY c.ts DESC LIMIT 10`),
   oneC(db, 600, `SELECT MAX(ts) t FROM runs WHERE ok=1`),
+  currentClosures(db, today), // 임시 휴관 공지(10분 캐시). 0건이면 화면에 아무것도 더 나오지 않는다
 ]);
+const clNow = new Set(cl.filter((r) => r.start_date <= today).map((r) => r.facility_id || `${r.org}|${r.facility_name}`)).size;
+const clSoon = cl.filter((r) => r.start_date > today).length;
 const cnt: any = Object.fromEntries(counts.map((c: any) => [c.cat, c.n]));
 import { facPath } from '../lib/util';
 const ld = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE, inLanguage: 'ko', potentialAction: { '@type': 'SearchAction', target: SITE + '/?q={q}', 'query-input': 'required name=q' } }];
@@ -22,6 +27,8 @@ const ld = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_N
 <p class="muted">공식 기관이 공개한 자료만 모아 보여 줍니다. 원문 링크와 마지막 확인 시각을 항상 함께 표시합니다. 마지막 자동 수집: {fmtKst(last?.t)}</p>
 <form class="search" method="get" action="/"><input name="q" value={q} placeholder="시설명 또는 지역 (예: 강남 도서관, 수영장)" aria-label="검색" /><button>검색</button></form>
 {q && <section><h2>‘{q}’ 검색 결과 {found.length}건</h2>{found.length ? <FacList rows={found} showCat={true} /> : <p>검색 결과가 없습니다. 지역명이나 시설명 일부만 입력해 보세요.</p>}</section>}
+{cl.length > 0 && <section class="card"><h2 style="margin-top:0">임시 휴관 공지 {cl.length}건</h2>
+<p>지금 임시 휴관 중 {clNow}곳 · 휴관 예정 {clSoon}건 — <a href="/imsi">임시 휴관 공지 모두 보기</a></p></section>}
 <section class="card"><h2 style="margin-top:0">연말연시 휴관 확인 (12/24~25 성탄절 · 12/31~1/1 신정)</h2>
 <p><a href="/yeonmal/library">성탄절·신정 도서관 휴관</a> · <a href="/yeonmal/waste">연말연시 쓰레기 배출 일정</a> · <a href="/yeonmal/sports">신정 수영장·체육시설 운영</a> · <a href="/yeonmal/park">국립공원 해맞이 통제·개방</a></p></section>
 <h2>무엇을 확인할까요?</h2>

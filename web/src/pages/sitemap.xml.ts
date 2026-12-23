@@ -1,4 +1,5 @@
-import { SITE, SIDO_LIST, facPath, parseRule } from '../lib/util';
+import { SITE, SIDO_LIST, facPath, parseRule, kstNow, ymd } from '../lib/util';
+import { currentClosures } from '../lib/closures';
 import { all } from '../lib/db';
 const x = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export const GET = async ({ locals, request }: any) => {
@@ -32,6 +33,9 @@ export const GET = async ({ locals, request }: any) => {
   for (const f of ymf) { const t = f.cat === 'library' ? 'library' : 'sports'; ymS.add(`/yeonmal/${t}/${f.sido_en}`); ymS.add(`/yeonmal/${t}/${f.sido_en}/${encodeURIComponent(f.sigungu)}`); }
   for (const r of w) { ymS.add(`/yeonmal/waste/${r.sido_en}`); ymS.add(`/yeonmal/waste/${r.sido_en}/${encodeURIComponent(r.sigungu)}`); }
   for (const u of ymS) urls.push([u]);
+  // 임시 휴관 공지 모음: 실린 공지가 있을 때만 넣는다(없으면 그 쪽은 noindex)
+  const cl = await currentClosures(db, ymd(kstNow()));
+  if (cl.length) urls.push(['/imsi', day(cl.reduce((m, r) => ((r.received_at || '') > m ? r.received_at : m), ''))]);
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     urls.map(([u, m]) => `<url><loc>${x(SITE + u)}</loc>${m ? `<lastmod>${m}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>';
   const res = new Response(body, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });

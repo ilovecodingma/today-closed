@@ -1,0 +1,13 @@
+---
+// 임시 휴관 공지 목록(한 줄 = 공지 × 시설 × 기간). 시설과 이어진 것은 시설 쪽으로, 아닌 것은 공지에 적힌 이름 그대로 보여 준다.
+import { periodText, scopeText } from '../lib/closures';
+import { facPath, CATS } from '../lib/util';
+const { rows = [], today } = Astro.props;
+---
+<ul class="list">
+{rows.map((r: any) => (
+  <li>{r.f_name ? <a href={facPath({ cat: r.f_cat, sido_en: r.f_sido_en, id: r.facility_id, name: r.f_name })}><b>{r.f_name}</b></a> : <b>{r.facility_name}</b>} <span class={`badge ${r.scope === 'partial' ? 'warn' : 'bad'}`} style="font-size:12px">{scopeText(r)}</span><br />
+  {periodText(r, today)}{r.reason ? ` · ${r.reason}` : ''}<br />
+  <small>{r.f_name && CATS[r.f_cat] ? `${CATS[r.f_cat].label} · ` : ''}{[r.f_sido || r.sido, r.f_sigungu || r.sigungu].filter(Boolean).join(' ')}{r.org ? ` · ${r.org}` : ''}{r.posted ? ` · ${r.posted} 공지` : ''} · <a href={r.source_url} rel="nofollow noopener" target="_blank">원문 보기</a></small></li>
+))}
+</ul>
