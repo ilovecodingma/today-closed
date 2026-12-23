@@ -3,10 +3,12 @@ import { facilityView, facPath, kstNow, ymd, CATS } from '../lib/util';
 import { closureMarks } from '../lib/closures';
 const { rows = [], showCat = false } = Astro.props;
 const today = ymd(kstNow());
-// 임시 휴관 공지가 있는 시설 표시. 10분 캐시 하나를 같이 쓰고, 한 요청에서는 한 번만 만든다. 실패하면 표시 없이 그린다.
+// 임시 휴관 공지가 있는 시설 표시. 10분 캐시 하나를 같이 쓴다. 실패하면 표시 없이 그린다.
+// 한 쪽에 이 목록이 여러 개(시군구 묶음마다) 들어가고 Astro 는 그것들을 동시에 그리기 시작하므로, 기다리기 전에 약속(Promise)을
+// 요청에 달아 둔다 → 캐시가 식었을 때도 한 요청에서 캐시 줄 읽기·원본 조회가 한 번만 나간다.
 const L: any = Astro.locals;
 let marks: Map<string, any> = new Map();
-try { marks = L.clMarks ||= await closureMarks(L.runtime.env.DB, today); } catch { /* 표시 없이 */ }
+try { marks = await (L.clMarks ||= closureMarks(L.runtime.env.DB, today)); } catch { /* 표시 없이 */ }
 ---
 <ul class="list">
 {rows.map((f) => { const m = marks.get(f.id); const v = facilityView(f, f.st_state ? { state: f.st_state, reason: f.st_reason } : null, today, m); return (
